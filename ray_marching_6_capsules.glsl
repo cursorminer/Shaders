@@ -1,12 +1,14 @@
-#define MAX_STEPS 500
-#define MAX_DIST 200.0
-#define SURFACE_DIST 0.001
+#define MAX_STEPS 200
+#define MAX_DIST 300.0
+#define SURFACE_DIST 0.01
 
 #define RED vec3(1.0, 0.0, 0.0)
 #define BLUE vec3(0.0, 0.0, 1.0)
 #define YELLOW vec3(1.0, 1.0, 0.0)
+#define GREEN vec3(0.0, 1.0, 0.0)
+#define WHITE vec3(1.0, 1.0, 1.0)
 
-#define CAPSULE_RATIO 3.5
+#define CAPSULE_RATIO 4.0
 #define param_hole_spacing 10.0
 #define param_hole_offset 0.0
 #define param_hole_proportion 0.66
@@ -116,24 +118,27 @@ float holes(in vec3 p, in float spacing, in float proportion)
   // int j_end = 4;
 Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, in int j_end, in float speed, in vec3 color1, in vec3 color2)
 {
-
-
     float initial_depth = param_hole_spacing * float(j_start);
     float final_depth = param_hole_spacing * float(j_end);
-    float x_range = wall_spacing * 4.0;
+    // travel far enough to get disappear into the wall
+    float x_range = wall_spacing + 10.0;
     float depth_swap_factor = final_depth / initial_depth;
 
-    // t ramps from -1 to 1 
-    // the depth swaps at 0
-    float t = 2.0 * fmod(iTime * speed, 1.0) - 1.0;
+    // t ramps from 0 to 1
+    // the depth swaps at half the x distance, but this is not the time as we want the speeds to be proportional to the screen distance
+    float t = fmod(iTime * speed, 1.0);
 
-    float moving_x = t < 0.0 ? x_range * t : depth_swap_factor * t * x_range;
-    float moving_z = t < 0.0 ? initial_depth : initial_depth * depth_swap_factor;
+    float t_swap = depth_swap_factor / (1.0 + depth_swap_factor);
+
+    float moving_x = t < t_swap ? 
+        scale(t, 0.0, t_swap, -x_range, 0.0) :
+        scale(t, t_swap, 1.0, 0.0, x_range);
+    float moving_z = t < t_swap ? initial_depth : final_depth;
 
     // the radius of the capsule is set to just smaller than the smallest hole is 
     float hole_size = param_hole_spacing * param_hole_proportion;
     float hole_size_screen = hole_size / max(initial_depth, final_depth);
-    float radius = hole_size_screen * 0.4;
+    float radius = hole_size_screen * 0.3;
     float length = CAPSULE_RATIO * radius;
     float compensated_length = length * moving_z;
     float compensated_radius = radius * moving_z;
@@ -151,9 +156,22 @@ Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, 
 /////////////////////
 Object scene(vec3 p) { 
 
-    Object c1 = moving_capsule(p, 0, 12, 0, 4, 0.5, RED, BLUE);
-    Object c2 = moving_capsule(p, 1, 6, 1, 6, 0.4, YELLOW, BLUE);
-    Object c3 = moving_capsule(p, -2, 6, -2, 6, -0.3, YELLOW, RED);
+  // TODO calculate i_end from i_start, j_start and j_end....
+  // the ratio between the difference in  row depths should be the same as the ratio between the column height
+  // e.g. if we start at row 2 and end at row 3, and start at column 4, and end at column 6
+
+  // TODO: generate the hole index randomly whenever the capsule finishes its travel
+  // this will be difficult as we need to avoid them crossin eachother in the middle
+  // idea: each capsule has a screen height, and i and j are calculated to respect that.
+  // generate colors randomly
+  // generate the speed randomly
+    Object c0 = moving_capsule(p, 2, 4, 3, 6, 0.3, WHITE, BLUE);
+    Object c1 = moving_capsule(p, 0, 14, 0, 3, 0.3, RED, BLUE);
+    Object c2 = moving_capsule(p, 1, 6, 2, 12, 0.09, YELLOW, BLUE);
+    Object c3 = moving_capsule(p, 0, 2, 0, 10, -0.09, GREEN, BLUE);
+    Object c4 = moving_capsule(p, -2, 16, -1, 8, 0.8, YELLOW, RED);
+    Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3, RED, WHITE);
+    Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853, RED, GREEN);
 
     float wall_left_distance = p.x + wall_spacing;
     float wall_right_distance = -(p.x - wall_spacing);
@@ -165,7 +183,9 @@ Object scene(vec3 p) {
     wallObj.distance = walls;
     wallObj.color = vec3(1.0, 1.0, 1.0);
 
-    return minObj(wallObj, minObj(minObj(c1, c2),c3));
+    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6);
+    return minObj(capsules, wallObj);
+  //return capsules;
 }
 
 Object raymarch(vec3 ro, vec3 rd) {
@@ -223,7 +243,7 @@ void main() {
   uv.x *= iResolution.x / iResolution.y;
 
   // Light falls directly downwards for now
-  vec3 lightDirectionDiffuse = normalize(vec3(0.3, 1.0, 0.0));
+  vec3 lightDirectionDiffuse = normalize(vec3(-0.3, 1.0, 0.0));
   vec3 lightDirectionDiffuse2 = normalize(vec3(0.0, 0.0, 2.0));
   vec3 lightDirectionSpecular = normalize(vec3(-1.0, 2.0, 1.5));
 
@@ -246,8 +266,8 @@ void main() {
     float diffuse = max(dot(normal, lightDirectionDiffuse), 0.0);
     float diffuse2 = max(dot(normal, lightDirectionDiffuse2), 0.0);
     float specular = pow(max(dot(normal, lightDirectionSpecular), 0.0), 22.0);
-    float shadows = softShadows(p, lightDirectionDiffuse, 0.1, 5.0, 64.0);
-    float shadows2 = softShadows(p, lightDirectionDiffuse2, 0.1, 5.0, 64.0);
+    float shadows = softShadows(p, lightDirectionDiffuse, 0.1, 15.0, 64.0);
+    float shadows2 = softShadows(p, lightDirectionDiffuse2, 0.1, 15.0, 64.0);
     
     vec3 specularCol = vec3(1.0, 1.0, 1.0) * specular;
     color = c * max(diffuse, 0.3 * diffuse2) + specularCol * shadows * shadows2;
