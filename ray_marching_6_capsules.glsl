@@ -71,12 +71,9 @@ Object capsule(vec3 p, vec3 center, vec2 size, vec3 cl, vec3 cr)
 }
 
 
-// TODO behaving weirdsly
 float fmod(in float a, in float b)
 {
-  float i = floor(a / b);
-  float f = a - i;
-  return f / b;
+  return mod(a, b);
 }
 
 float scale(in float x, in float x_min, in float x_max, in float y_min, in float y_max)
@@ -110,23 +107,22 @@ float holes(in vec3 p, in float spacing, in float proportion)
     return d;
 }
 
-Object moving_capsule(vec3 uv)
-{
-
   // which hole the capsule emerges from 
-  int i_start = 0;
-  int j_start = 12;
+  // int i_start = 0;
+  // int j_start = 12;
 
   // which hole the capsule disappears into
-  int i_end = 0;
-  int j_end = 4;
+  // int i_end = 0;
+  // int j_end = 4;
+Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, in int j_end, in float speed, in vec3 color1, in vec3 color2)
+{
+
 
     float initial_depth = param_hole_spacing * float(j_start);
     float final_depth = param_hole_spacing * float(j_end);
     float x_range = wall_spacing * 4.0;
     float depth_swap_factor = final_depth / initial_depth;
 
-    float speed = 0.2;
     // t ramps from -1 to 1 
     // the depth swaps at 0
     float t = 2.0 * fmod(iTime * speed, 1.0) - 1.0;
@@ -143,10 +139,10 @@ Object moving_capsule(vec3 uv)
     float compensated_radius = radius * moving_z;
 
     // the y coordinate also needs scaling by z to avoid changin the height of the capsule
-    float y = float(i_start) * param_hole_spacing;
+    float y = float(i_start) * param_hole_spacing / initial_depth;
     float compensated_y = y * moving_z;
 
-    Object c = capsule(uv, vec3(moving_x, compensated_y, -moving_z), vec2(compensated_length, compensated_radius), RED, BLUE);
+    Object c = capsule(uv, vec3(moving_x, compensated_y, -moving_z), vec2(compensated_length, compensated_radius), color1, color2);
     return c;
 }
 
@@ -155,8 +151,9 @@ Object moving_capsule(vec3 uv)
 /////////////////////
 Object scene(vec3 p) { 
 
-    Object c1 = moving_capsule(p);
-    Object c2 = moving_capsule(p);
+    Object c1 = moving_capsule(p, 0, 12, 0, 4, 0.5, RED, BLUE);
+    Object c2 = moving_capsule(p, 1, 6, 1, 6, 0.4, YELLOW, BLUE);
+    Object c3 = moving_capsule(p, -2, 6, -2, 6, -0.3, YELLOW, RED);
 
     float wall_left_distance = p.x + wall_spacing;
     float wall_right_distance = -(p.x - wall_spacing);
@@ -168,7 +165,7 @@ Object scene(vec3 p) {
     wallObj.distance = walls;
     wallObj.color = vec3(1.0, 1.0, 1.0);
 
-    return minObj(wallObj, minObj(c1, c2));
+    return minObj(wallObj, minObj(minObj(c1, c2),c3));
 }
 
 Object raymarch(vec3 ro, vec3 rd) {
