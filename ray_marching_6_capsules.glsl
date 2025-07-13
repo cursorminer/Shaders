@@ -28,6 +28,32 @@ Object minObj(in Object a, in Object b)
   return result;
 }
 
+float random (vec2 st) {
+    return fract(sin(dot(st.xy,
+                         vec2(12.9898,78.233)))*
+        43758.5453123);
+}
+
+int randomInt (in vec2 st) {
+    return int(floor(random(st) * 1000.0));
+}
+
+vec3 randomColor(in vec2 st) {
+    float rand = random(st);
+    if (rand < 0.2) {
+        return RED;
+    } else if (rand < 0.4) {
+        return BLUE;
+    } else if (rand < 0.6) {
+        return GREEN;
+    } else if (rand < 0.8) {
+        return WHITE;
+    } else {
+        return YELLOW;
+    }
+
+}
+
 float sdSphere(vec3 p, float radius) {
     float scale = 1.6 * sin(iTime / 2.12341);
     return length(p) - (radius * scale * scale );
@@ -116,7 +142,7 @@ float holes(in vec3 p, in float spacing, in float proportion)
   // which hole the capsule disappears into
   // int i_end = 0;
   // int j_end = 4;
-Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, in int j_end, in float speed, in vec3 color1, in vec3 color2)
+Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, in int j_end, in float speed)
 {
     float initial_depth = param_hole_spacing * float(j_start);
     float final_depth = param_hole_spacing * float(j_end);
@@ -147,6 +173,10 @@ Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, 
     float y = float(i_start) * param_hole_spacing / initial_depth;
     float compensated_y = y * moving_z;
 
+    // color is based on the start and end hole indices, as these do not change
+    vec3 color1 = randomColor(vec2(i_start, j_start));
+    vec3 color2 = randomColor(vec2(i_end, j_end));
+
     Object c = capsule(uv, vec3(moving_x, compensated_y, -moving_z), vec2(compensated_length, compensated_radius), color1, color2);
     return c;
 }
@@ -165,13 +195,14 @@ Object scene(vec3 p) {
   // idea: each capsule has a screen height, and i and j are calculated to respect that.
   // generate colors randomly
   // generate the speed randomly
-    Object c0 = moving_capsule(p, 2, 4, 3, 6, 0.3, WHITE, BLUE);
-    Object c1 = moving_capsule(p, 0, 14, 0, 3, 0.3, RED, BLUE);
-    Object c2 = moving_capsule(p, 1, 6, 2, 12, 0.09, YELLOW, BLUE);
-    Object c3 = moving_capsule(p, 0, 2, 0, 10, -0.09, GREEN, BLUE);
-    Object c4 = moving_capsule(p, -2, 16, -1, 8, 0.8, YELLOW, RED);
-    Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3, RED, WHITE);
-    Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853, RED, GREEN);
+    Object c0 = moving_capsule(p, 2, 4, 1, 4, 0.3);
+
+    Object c1 = moving_capsule(p, 0, 14, 0, 3, 0.3);
+    Object c2 = moving_capsule(p, 1, 6, 2, 12, 0.09);
+    Object c3 = moving_capsule(p, 0, 2, 0, 10, -0.09);
+    Object c4 = moving_capsule(p, -2, 16, -1, 8, 0.8);
+    Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3);
+    Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853);
 
     float wall_left_distance = p.x + wall_spacing;
     float wall_right_distance = -(p.x - wall_spacing);
