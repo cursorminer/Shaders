@@ -1,5 +1,5 @@
 #define MAX_STEPS 200
-#define MAX_DIST 300.0
+#define MAX_DIST 700.0
 #define SURFACE_DIST 0.01
 
 #define RED vec3(1.0, 0.0, 0.0)
@@ -11,8 +11,9 @@
 #define CAPSULE_RATIO 4.0
 #define param_hole_spacing 10.0
 #define param_hole_offset 0.0
-#define param_hole_proportion 0.66
-#define wall_spacing 10.0
+#define param_hole_proportion 0.8
+#define wall_spacing 25.0
+#define soft_corners 0.4
 
 struct Object
 {
@@ -135,6 +136,49 @@ float holes(in vec3 p, in float spacing, in float proportion)
     return d;
 }
 
+// This one works out the difference function without using the subtract
+float holes2(in vec3 p, in float spacing, in float proportion, in float wall_x, in float wall_thickness)
+{
+  float radius = spacing * proportion * 0.5;
+  float wall_start = wall_x - wall_thickness * 0.5;
+  float wall_end = wall_x + wall_thickness * 0.5;
+
+  // repeating grid in the yz direction, centered on 0,0
+  vec2 p2 = p.yz / spacing;
+  vec2 id = round(p2);
+  vec2 pRepYZ = (p2 - id) * spacing; 
+  vec3 pRep = vec3(p.x, pRepYZ.x, pRepYZ.y);
+
+  // the distance to the axis running through the center of the hole
+  // the axis is located at p.x, spacing/ 2, spacing/2
+  float distance_to_hole_axis = distance(pRep, vec3(p.x, 0.0, 0.0));
+  float distance_to_wall = abs(p.x - wall_x) - wall_thickness * 0.5;
+
+// outside the hole
+  if (distance_to_hole_axis >= radius)
+  {
+    return max(distance_to_wall, radius - distance_to_hole_axis);
+  }
+  else
+  {
+  // else inside the hole
+      if (p.x > wall_end)
+    {
+      // the hypotenuse of the trianlge formed by the distance to the hole axis and the distance to the wall
+      return sqrt(pow(distance_to_wall, 2.0) + pow(radius - distance_to_hole_axis , 2.0));
+    }
+    else if (p.x < wall_start)
+    {
+      return sqrt(pow(distance_to_wall, 2.0) + pow(radius - distance_to_hole_axis, 2.0));
+    }
+    else
+    {
+      // inside the hole and the wall
+      return radius - distance_to_hole_axis;
+    }
+  }
+}
+
   // which hole the capsule emerges from 
   // int i_start = 0;
   // int j_start = 12;
@@ -204,19 +248,18 @@ Object scene(vec3 p) {
     Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3);
     Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853);
 
-    float wall_left_distance = p.x + wall_spacing;
-    float wall_right_distance = -(p.x - wall_spacing);
-    
-    float d_bar = holes(vec3(p.x, p.y + param_hole_offset, p.z), param_hole_spacing, param_hole_proportion);
+    float wall_x_mirrored = abs(p.x);
 
-    float walls = subtract(d_bar, min(wall_left_distance, wall_right_distance));
+    float wall_thickness = 0.1 * param_hole_spacing;
+    
+    float wallRight = holes2(vec3(wall_x_mirrored, p.y + param_hole_offset, p.z), param_hole_spacing, param_hole_proportion, wall_spacing, wall_thickness);
+
     Object wallObj;
-    wallObj.distance = walls;
+    wallObj.distance = wallRight - soft_corners;
     wallObj.color = vec3(1.0, 1.0, 1.0);
 
     Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6);
     return minObj(capsules, wallObj);
-  //return capsules;
 }
 
 Object raymarch(vec3 ro, vec3 rd) {
