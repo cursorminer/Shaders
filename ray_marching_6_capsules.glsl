@@ -9,9 +9,9 @@
 #define WHITE vec3(1.0, 1.0, 1.0)
 
 #define CAPSULE_RATIO 4.0
-#define param_hole_spacing 10.0
+#define param_hole_spacing 20.0
 #define param_hole_offset 0.0
-#define param_hole_proportion 0.8
+#define param_hole_proportion 1.0
 #define wall_spacing 25.0
 #define soft_corners 0.4
 
@@ -191,12 +191,12 @@ Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, 
     float initial_depth = param_hole_spacing * float(j_start);
     float final_depth = param_hole_spacing * float(j_end);
     // travel far enough to get disappear into the wall
-    float x_range = wall_spacing + 10.0;
+    float x_range = max(initial_depth, final_depth);
     float depth_swap_factor = final_depth / initial_depth;
 
     // t ramps from 0 to 1
     // the depth swaps at half the x distance, but this is not the time as we want the speeds to be proportional to the screen distance
-    float t = fmod(iTime * speed, 1.0);
+    float t = fmod(iTime * speed / 5., 1.0);
 
     float t_swap = depth_swap_factor / (1.0 + depth_swap_factor);
 
@@ -247,6 +247,8 @@ Object scene(vec3 p) {
     Object c4 = moving_capsule(p, -2, 16, -1, 8, 0.8);
     Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3);
     Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853);
+    Object c7 = moving_capsule(p, 2, 6, 12, 36, -0.2);
+    Object c8 = moving_capsule(p, 2, 8, 3, 12, -0.6);
 
     float wall_x_mirrored = abs(p.x);
 
@@ -258,7 +260,7 @@ Object scene(vec3 p) {
     wallObj.distance = wallRight - soft_corners;
     wallObj.color = vec3(1.0, 1.0, 1.0);
 
-    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6);
+    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6), c7), c8);
     return minObj(capsules, wallObj);
 }
 
@@ -311,6 +313,12 @@ float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k ) {
   return resultingShadowColor ;
 }
 
+vec3 rotate(in vec3 v, in vec3 axis, in float angle) {
+  float s = sin(angle);
+  float c = cos(angle);
+  return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
+}
+
 void main() {
   vec2 uv = gl_FragCoord.xy/iResolution.xy;
   uv -= 0.5;
@@ -323,8 +331,12 @@ void main() {
 
   // CAMERA
   vec3 ro = vec3(0.0, 0.0, 0.0);
+  // extra fish eye rotation
+  float angle = 3.14159 * distance(uv, vec2(0.0, 0.0));
+  vec3 axis_angle = normalize(vec3(uv.x, uv.y, 1.0));
   // negative z is into the picture
-  vec3 rd = normalize(vec3(uv, -1.0));
+  vec3 rd = rotate(normalize(vec3(uv * 2.0, -1.0)), axis_angle, angle);
+
 
   Object o = raymarch(ro, rd);
   float d = o.distance;
