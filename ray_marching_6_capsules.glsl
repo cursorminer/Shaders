@@ -187,10 +187,14 @@ float holes2(in vec3 p, in float spacing, in float proportion, in float wall_x, 
   // which hole the capsule disappears into
   // int i_end = 0;
   // int j_end = 4;
-Object moving_capsule(in vec3 uv, in int i_left, in int j_left, in int j_right, in float speed)
+Object moving_capsule(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
 {
-  float scale_ratio = float(j_right) / float(j_left);
-  float i_right = float(i_left) * scale_ratio;
+  float i_left = capsule_hole_indices.x;
+  float j_left = capsule_hole_indices.y;
+  float i_right = capsule_hole_indices.z;
+  float j_right = capsule_hole_indices.w;
+
+  float scale_ratio = j_right / j_left;
 
 // t goes from 0 to 1, and is used to calculate the position of the capsule
   float t = fmod(iTime * speed / 5., 1.0);
@@ -203,15 +207,15 @@ Object moving_capsule(in vec3 uv, in int i_left, in int j_left, in int j_right, 
 
   // capsule y pos is at i by divided by j so that he scaling of the coordinates will move it to the correct position
   // z is at one so it will scale to j
-  vec3 capsule_pos = vec3(moving_x, param_hole_spacing * float(i_left) / float(j_left), param_hole_spacing * 1.0);
+  vec3 capsule_pos = vec3(moving_x, param_hole_spacing * i_left / j_left, param_hole_spacing * 1.0);
 
   if (uv.x < 0.0) {
     // scale all the coordinates up by j left
-    uv_t /= float(j_left);
+    uv_t /= j_left;
     // but we want moving_x unaffected so scale that down
   } else {
     // scale all the coordinates up by j right
-    uv_t /= float(j_right);
+    uv_t /= j_right;
     // but we want moving_x unaffected so scale that down
   }
 
@@ -221,7 +225,7 @@ Object moving_capsule(in vec3 uv, in int i_left, in int j_left, in int j_right, 
 
 // we want the radius to be small enough to fit in the smallest hole
   float hole_size = param_hole_spacing * param_hole_proportion;
-  float radius = hole_size * 0.3 / max(float(j_left), float(j_right));
+  float radius = hole_size * 0.3 / max(j_left, j_right);
   float length = CAPSULE_RATIO * radius;
 
   Object c = capsule(uv_t, capsule_pos, vec2(length, radius), color1, color2);
@@ -233,26 +237,8 @@ Object moving_capsule(in vec3 uv, in int i_left, in int j_left, in int j_right, 
 /////////////////////
 Object scene(vec3 p) { 
 
-  // TODO calculate i_end from i_start, j_start and j_end....
-  // the ratio between the difference in  row depths should be the same as the ratio between the column height
-  // e.g. if we start at row 2 and end at row 3, and start at column 4, and end at column 6
 
-  // TODO: generate the hole index randomly whenever the capsule finishes its travel
-  // this will be difficult as we need to avoid them crossin eachother in the middle
-  // idea: each capsule has a screen height, and i and j are calculated to respect that.
-  // generate colors randomly
-  // generate the speed randomly
-    Object c0 = moving_capsule(p, 2, 6, 6, 0.7);
-
-    Object c1 = moving_capsule(p, 0, 14, 3, 0.3);
-    Object c2 = moving_capsule(p, 1, 6,  12, 0.09);
-    Object c3 = moving_capsule(p, 0, 2,  10, -0.09);
-    Object c4 = moving_capsule(p, -2, 16, 8, 0.8);
-    Object c5 = moving_capsule(p, -1, 5, 15, 0.3);
-    Object c6 = moving_capsule(p, -4, 12, 3, -0.4853);
-    Object c7 = moving_capsule(p, 2, 6, 36, -0.2);
-    Object c8 = moving_capsule(p, 2, 8, 12, -0.6);
-
+    Object c0 = moving_capsule(p, vec4(0.0, 12.0, 0.0, 4.0), 1.0);
     float wall_x_mirrored = abs(p.x);
 
     float wall_thickness = 0.1 * param_hole_spacing;
@@ -263,7 +249,6 @@ Object scene(vec3 p) {
     wallObj.distance = wallRight - soft_corners;
     wallObj.color = vec3(1.0, 1.0, 1.0);
 
-    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6), c7), c8);
     return minObj(c0, wallObj);
 }
 
