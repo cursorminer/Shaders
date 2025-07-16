@@ -29,6 +29,7 @@
 #define YELLOW vec3(1.0, 1.0, 0.0)
 #define GREEN vec3(0.0, 1.0, 0.0)
 #define WHITE vec3(1.0, 1.0, 1.0)
+#define BLACK vec3(0.0, 0.0, 0.0)
 
 #define CAPSULE_RATIO 4.0
 #define param_hole_spacing 10.0
@@ -269,6 +270,7 @@ Object scene(vec3 p) {
     Object c4 = moving_capsule(p, -2, 16, -1, 8, 0.8);
     Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3);
     Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853);
+    Object c7 = moving_capsule(p, 3, 12, 3, 12, -0.6);
 
     float wall_x_mirrored = abs(p.x);
 
@@ -280,7 +282,7 @@ Object scene(vec3 p) {
     wallObj.distance = wallRight - soft_corners;
     wallObj.color = vec3(1.0, 1.0, 1.0);
 
-    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6);
+    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6, c7);
     return minObj(capsules, wallObj);
 }
 }
