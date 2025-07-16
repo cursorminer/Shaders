@@ -8,7 +8,7 @@
 #define GREEN vec3(0.0, 1.0, 0.0)
 #define WHITE vec3(1.0, 1.0, 1.0)
 
-#define CAPSULE_RATIO 4.0
+#define CAPSULE_RATIO 40.0
 #define param_hole_spacing 20.0
 #define param_hole_offset 0.0
 #define param_hole_proportion 1.0
@@ -38,6 +38,21 @@ float random (vec2 st) {
 
 int randomInt (in vec2 st) {
     return int(floor(random(st) * 1000.0));
+}
+
+// returns 1.0, 2.0, 3.0, or 4.0
+float randomScale(vec2 st)
+{
+    float rand = random(st);
+    if (rand < 0.25) {
+        return 1.0;
+    } else if (rand < 0.5) {
+        return 2.0;
+    } else if (rand < 0.75) {
+        return 3.0;
+    } else {
+        return 4.0;
+    }
 }
 
 vec3 randomColor(in vec2 st) {
@@ -236,13 +251,24 @@ Object moving_capsule(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
 ////    SCENE   /////
 /////////////////////
 Object scene(vec3 p) { 
+  const int NUM_CAPSULES = 15;
+  vec2 generator_coords[NUM_CAPSULES] = vec2[](
+    vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 3.0), vec2(2.0, 3.0),
+    vec2(1.0, 5.0), vec2(2.0, 5.0), vec2(3.0, 5.0), vec2(4.0, 5.0),
+    vec2(-1.0, 1.0), vec2(-1.0, 3.0), vec2(-2.0, 3.0),
+    vec2(-1.0, 5.0), vec2(-2.0, 5.0), vec2(-3.0, 5.0), vec2(-4.0, 5.0)
+  );
 
   vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 4.0);
   Object combined_capsules = moving_capsule(p, capsule_hole_indices, 0.1);
 
-  for (int capsule_index = 0; capsule_index < 5; capsule_index++) {
+  for (int capsule_index = 0; capsule_index < NUM_CAPSULES; capsule_index++) {
+    vec2 generator_coord = generator_coords[capsule_index];
+    
+    float random_scale_1 = randomScale(vec2(generator_coord.x, generator_coord.y + float(capsule_index)));
+    float random_scale_2 = randomScale(vec2(generator_coord.x  + float(capsule_index), generator_coord.y));
 
-    vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 4.0);
+    vec4 capsule_hole_indices = vec4(generator_coord * random_scale_1, generator_coord * random_scale_2);
       Object next_capsule = moving_capsule(p, capsule_hole_indices, 0.1 * (float(capsule_index) + 1.0));
       combined_capsules = minObj(next_capsule, combined_capsules);
   }
