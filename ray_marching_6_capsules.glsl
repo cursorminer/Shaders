@@ -188,10 +188,10 @@ float holes2(in vec3 p, in float spacing, in float proportion, in float wall_x, 
   // int j_end = 4;
 Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, in int j_end, in float speed)
 {
-    float initial_depth = param_hole_spacing * float(j_start);
-    float final_depth = param_hole_spacing * float(j_end);
+    float initial_depth = abs(param_hole_spacing * float(j_start));
+    float final_depth = abs(param_hole_spacing * float(j_end));
     // travel far enough to get disappear into the wall
-    float x_range = max(initial_depth, final_depth);
+    float x_range = 3.0 * max(initial_depth, final_depth);
     float depth_swap_factor = final_depth / initial_depth;
 
     // t ramps from 0 to 1
@@ -239,7 +239,7 @@ Object scene(vec3 p) {
   // idea: each capsule has a screen height, and i and j are calculated to respect that.
   // generate colors randomly
   // generate the speed randomly
-    Object c0 = moving_capsule(p, 2, 4, 1, 4, 0.3);
+    Object c0 = moving_capsule(p, -1, -1, -5, 3, 0.7);
 
     Object c1 = moving_capsule(p, 0, 14, 0, 3, 0.3);
     Object c2 = moving_capsule(p, 1, 6, 2, 12, 0.09);
@@ -333,7 +333,7 @@ void main() {
   vec3 ro = vec3(0.0, 0.0, 0.0);
   // extra fish eye rotation
   float angle = 3.14159 * distance(uv, vec2(0.0, 0.0));
-  vec3 axis_angle = normalize(vec3(uv.x, uv.y, 1.0));
+  vec3 axis_angle = normalize(vec3(uv.x, uv.y, 0.0));
   // negative z is into the picture
   vec3 rd = rotate(normalize(vec3(uv * 2.0, -1.0)), axis_angle, angle);
 
