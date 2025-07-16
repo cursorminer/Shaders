@@ -8,7 +8,7 @@
 #define GREEN vec3(0.0, 1.0, 0.0)
 #define WHITE vec3(1.0, 1.0, 1.0)
 
-#define CAPSULE_RATIO 40.0
+#define CAPSULE_RATIO 4.0
 #define param_hole_spacing 20.0
 #define param_hole_offset 0.0
 #define param_hole_proportion 1.0
@@ -40,18 +40,17 @@ int randomInt (in vec2 st) {
     return int(floor(random(st) * 1000.0));
 }
 
-// returns 1.0, 2.0, 3.0, or 4.0
+// returns 1.0, 2.0 or 3.0
 float randomScale(vec2 st)
 {
     float rand = random(st);
-    if (rand < 0.25) {
+    
+    if (rand < 0.33) {
         return 1.0;
-    } else if (rand < 0.5) {
+    } else if (rand < 0.66) {
         return 2.0;
-    } else if (rand < 0.75) {
-        return 3.0;
     } else {
-        return 4.0;
+        return 3.0;
     }
 }
 
@@ -195,14 +194,51 @@ float holes2(in vec3 p, in float spacing, in float proportion, in float wall_x, 
   }
 }
 
-  // which hole the capsule emerges from 
-  // int i_start = 0;
-  // int j_start = 12;
-
-  // which hole the capsule disappears into
-  // int i_end = 0;
-  // int j_end = 4;
 Object moving_capsule(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
+{
+  float i_left = capsule_hole_indices.x;
+  float j_left = -capsule_hole_indices.y;
+  float i_right = capsule_hole_indices.z;
+  float j_right = -capsule_hole_indices.w;
+
+    float initial_depth = abs(param_hole_spacing * j_left);
+    float final_depth = abs(param_hole_spacing * j_right);
+    // travel far enough to get disappear into the wall
+    float x_range = 3.0 * max(initial_depth, final_depth);
+    float depth_swap_factor = final_depth / initial_depth;
+
+    // t ramps from 0 to 1
+    // the depth swaps at half the x distance, but this is not the time as we want the speeds to be proportional to the screen distance
+    float t = fmod(iTime * speed / 5., 1.0);
+
+    float t_swap = depth_swap_factor / (1.0 + depth_swap_factor);
+
+    float moving_x = t < t_swap ? 
+        scale(t, 0.0, t_swap, -x_range, 0.0) :
+        scale(t, t_swap, 1.0, 0.0, x_range);
+    float moving_z = t < t_swap ? initial_depth : final_depth;
+
+    // the radius of the capsule is set to just smaller than the smallest hole is 
+    float hole_size = param_hole_spacing * param_hole_proportion;
+    float hole_size_screen = hole_size / max(initial_depth, final_depth);
+    float radius = hole_size_screen * 0.3;
+    float length = CAPSULE_RATIO * radius;
+    float compensated_length = length * moving_z;
+    float compensated_radius = radius * moving_z;
+
+    // the y coordinate also needs scaling by z to avoid changin the height of the capsule
+    float y = float(i_left) * param_hole_spacing / initial_depth;
+    float compensated_y = y * moving_z;
+
+    // color is based on the start and end hole indices, as these do not change
+    vec3 color1 = randomColor(vec2(i_left, j_left));
+    vec3 color2 = randomColor(vec2(i_right, j_right));
+
+    Object c = capsule(uv, vec3(moving_x, compensated_y, -moving_z), vec2(compensated_length, compensated_radius), color1, color2);
+    return c;
+}
+
+Object moving_capsule2(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
 {
   float i_left = capsule_hole_indices.x;
   float j_left = capsule_hole_indices.y;
@@ -213,7 +249,7 @@ Object moving_capsule(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
 
 // t goes from 0 to 1, and is used to calculate the position of the capsule
   float t = fmod(iTime * speed / 5., 1.0);
-  float x_range = 2.0 * param_wall_spacing; 
+  float x_range = param_wall_spacing; 
 
   // moving_x is the x position of the capsule, which moves from -x_range to x_range in "real" coordinates
   float moving_x = scale(t, 0.0, 1.0, -x_range, x_range);
@@ -259,21 +295,20 @@ Object scene(vec3 p) {
     vec2(-1.0, 5.0), vec2(-2.0, 5.0), vec2(-3.0, 5.0), vec2(-4.0, 5.0)
   );
 
-  vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 4.0);
+  vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 14.0);
   Object combined_capsules = moving_capsule(p, capsule_hole_indices, 0.1);
 
   for (int capsule_index = 0; capsule_index < NUM_CAPSULES; capsule_index++) {
     vec2 generator_coord = generator_coords[capsule_index];
-    
+
     float random_scale_1 = randomScale(vec2(generator_coord.x, generator_coord.y + float(capsule_index)));
     float random_scale_2 = randomScale(vec2(generator_coord.x  + float(capsule_index), generator_coord.y));
 
     vec4 capsule_hole_indices = vec4(generator_coord * random_scale_1, generator_coord * random_scale_2);
-      Object next_capsule = moving_capsule(p, capsule_hole_indices, 0.1 * (float(capsule_index) + 1.0));
+      Object next_capsule = moving_capsule(p, capsule_hole_indices, random(generator_coord));
       combined_capsules = minObj(next_capsule, combined_capsules);
   }
 
-  //Object c0 = moving_capsule(p, vec4(0.0, 12.0, 0.0, 4.0), 1.0);
   float wall_x_mirrored = abs(p.x);
 
   float wall_thickness = 0.1 * param_hole_spacing;
