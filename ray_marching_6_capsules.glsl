@@ -237,19 +237,28 @@ Object moving_capsule(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
 /////////////////////
 Object scene(vec3 p) { 
 
+  vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 4.0);
+  Object combined_capsules = moving_capsule(p, capsule_hole_indices, 0.1);
 
-    Object c0 = moving_capsule(p, vec4(0.0, 12.0, 0.0, 4.0), 1.0);
-    float wall_x_mirrored = abs(p.x);
+  for (int capsule_index = 0; capsule_index < 5; capsule_index++) {
 
-    float wall_thickness = 0.1 * param_hole_spacing;
-    
-    float wallRight = holes2(vec3(wall_x_mirrored, p.y + param_hole_offset, p.z), param_hole_spacing, param_hole_proportion, param_wall_spacing, wall_thickness);
+    vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 4.0);
+      Object next_capsule = moving_capsule(p, capsule_hole_indices, 0.1 * (float(capsule_index) + 1.0));
+      combined_capsules = minObj(next_capsule, combined_capsules);
+  }
 
-    Object wallObj;
-    wallObj.distance = wallRight - soft_corners;
-    wallObj.color = vec3(1.0, 1.0, 1.0);
+  //Object c0 = moving_capsule(p, vec4(0.0, 12.0, 0.0, 4.0), 1.0);
+  float wall_x_mirrored = abs(p.x);
 
-    return minObj(c0, wallObj);
+  float wall_thickness = 0.1 * param_hole_spacing;
+  
+  float wallRight = holes2(vec3(wall_x_mirrored, p.y + param_hole_offset, p.z), param_hole_spacing, param_hole_proportion, param_wall_spacing, wall_thickness);
+
+  Object wallObj;
+  wallObj.distance = wallRight - soft_corners;
+  wallObj.color = vec3(1.0, 1.0, 1.0);
+
+  return minObj(combined_capsules, wallObj);
 }
 
 Object raymarch(vec3 ro, vec3 rd) {
