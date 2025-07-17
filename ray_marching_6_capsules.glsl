@@ -11,7 +11,7 @@
 #define CAPSULE_RATIO 4.0
 #define param_hole_spacing 20.0
 #define param_hole_offset 0.0
-#define param_hole_proportion 1.0
+#define param_hole_proportion 0.9
 #define param_wall_spacing 25.0
 #define soft_corners 0.4
 #define param_warp_amount 0.0
@@ -245,8 +245,6 @@ Object moving_capsule2(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
   float i_right = capsule_hole_indices.z;
   float j_right = capsule_hole_indices.w;
 
-  float scale_ratio = j_right / j_left;
-
 // t goes from 0 to 1, and is used to calculate the position of the capsule
   float t = fmod(iTime * speed / 5., 1.0);
   float x_range = param_wall_spacing; 
@@ -259,16 +257,18 @@ Object moving_capsule2(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
   // capsule y pos is at i by divided by j so that he scaling of the coordinates will move it to the correct position
   // z is at one so it will scale to j
   vec3 capsule_pos = vec3(moving_x, param_hole_spacing * i_left / j_left, param_hole_spacing * 1.0);
-
+  float scale_factor = 1.0;
   if (uv.x < 0.0) {
     // scale all the coordinates up by j left
-    uv_t /= j_left;
+    scale_factor = j_left;
     // but we want moving_x unaffected so scale that down
   } else {
     // scale all the coordinates up by j right
-    uv_t /= j_right;
+    scale_factor = j_right;
     // but we want moving_x unaffected so scale that down
   }
+  // shrink the coords to scale the capsule position
+  uv_t /= scale_factor;
 
   // color is based on the start and end hole indices, as these do not change
   vec3 color1 = randomColor(vec2(i_left, j_left));
@@ -280,6 +280,8 @@ Object moving_capsule2(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
   float length = CAPSULE_RATIO * radius;
 
   Object c = capsule(uv_t, capsule_pos, vec2(length, radius), color1, color2);
+  // scale the distance back up by the scale factor
+  c.distance *= scale_factor;
   return c;
 }
 
@@ -295,18 +297,18 @@ Object scene(vec3 p) {
     vec2(-1.0, 5.0), vec2(-2.0, 5.0), vec2(-3.0, 5.0), vec2(-4.0, 5.0)
   );
 
-  vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 14.0);
-  Object combined_capsules = moving_capsule(p, capsule_hole_indices, 0.1);
+  vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 6.0);
+  Object combined_capsules = moving_capsule2(p, capsule_hole_indices, 0.7);
 
-  for (int capsule_index = 0; capsule_index < NUM_CAPSULES; capsule_index++) {
+  for (int capsule_index = 0; capsule_index < 8; capsule_index++) {
     vec2 generator_coord = generator_coords[capsule_index];
 
     float random_scale_1 = randomScale(vec2(generator_coord.x, generator_coord.y + float(capsule_index)));
     float random_scale_2 = randomScale(vec2(generator_coord.x  + float(capsule_index), generator_coord.y));
 
     vec4 capsule_hole_indices = vec4(generator_coord * random_scale_1, generator_coord * random_scale_2);
-      Object next_capsule = moving_capsule(p, capsule_hole_indices, random(generator_coord));
-      combined_capsules = minObj(next_capsule, combined_capsules);
+    Object next_capsule = moving_capsule(p, capsule_hole_indices, random(generator_coord));
+    combined_capsules = minObj(next_capsule, combined_capsules);
   }
 
   float wall_x_mirrored = abs(p.x);
