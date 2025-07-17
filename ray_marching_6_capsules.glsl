@@ -14,7 +14,7 @@
 #define param_hole_proportion 0.9
 #define param_wall_spacing 25.0
 #define soft_corners 0.4
-#define param_warp_amount 0.0
+#define param_warp_amount 0.5
 
 struct Object
 {
@@ -300,7 +300,7 @@ Object scene(vec3 p) {
   vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 6.0);
   Object combined_capsules = moving_capsule2(p, capsule_hole_indices, 0.7);
 
-  for (int capsule_index = 0; capsule_index < 8; capsule_index++) {
+  for (int capsule_index = 0; capsule_index < 15; capsule_index++) {
     vec2 generator_coord = generator_coords[capsule_index];
 
     float random_scale_1 = randomScale(vec2(generator_coord.x, generator_coord.y + float(capsule_index)));
@@ -392,10 +392,21 @@ void main() {
   // CAMERA
   vec3 ro = vec3(0.0, 0.0, 0.0);
   // extra fish eye rotation
-  float angle = param_warp_amount * 3.14159 * distance(uv, vec2(0.0, 0.0));
+  float warp_angle = param_warp_amount * 3.14159 * distance(uv, vec2(0.0, 0.0));
   vec3 axis_angle = normalize(vec3(uv.x, uv.y, 0.0));
-  // negative z is into the picture
-  vec3 rd = rotate(normalize(vec3(uv * 2.0, 1.0)), axis_angle, angle);
+  // rotate uv around the z axis -90 degrees
+  axis_angle = rotate(axis_angle, vec3(0.0, 0.0, 1.0), 3.14159 * 0.5);
+
+  vec3 rd = normalize(vec3(uv.x, uv.y, 1.0));  
+  // use the mouse to rotate the camera
+  float mouse_angle_x = iMouse.x / iResolution.x * 3.14159 * 2.0;
+  rd = rotate(rd, axis_angle, mouse_angle_x);
+  // rotate around uv by y ange
+  float mouse_angle_y = iMouse.y / iResolution.y * 3.14159 * 2.0;
+  rd = rotate(rd, vec3(uv, 0.0), mouse_angle_y);
+  // apply the warp angle
+
+  rd = rotate(normalize(rd), axis_angle, warp_angle);
 
 
   Object o = raymarch(ro, rd);
