@@ -307,7 +307,7 @@ Object scene(vec3 p) {
     float random_scale_2 = randomScale(vec2(generator_coord.x  + float(capsule_index), generator_coord.y));
 
     vec4 capsule_hole_indices = vec4(generator_coord * random_scale_1, generator_coord * random_scale_2);
-    Object next_capsule = moving_capsule(p, capsule_hole_indices, random(generator_coord));
+    Object next_capsule = moving_capsule2(p, capsule_hole_indices, random(generator_coord));
     combined_capsules = minObj(next_capsule, combined_capsules);
   }
 

@@ -18,10 +18,8 @@
   "CREDIT" : "by CURSORMINER"
 }
 */
-
-
 #define MAX_STEPS 200
-#define MAX_DIST 300.0
+#define MAX_DIST 700.0
 #define SURFACE_DIST 0.01
 
 #define RED vec3(1.0, 0.0, 0.0)
@@ -29,13 +27,14 @@
 #define YELLOW vec3(1.0, 1.0, 0.0)
 #define GREEN vec3(0.0, 1.0, 0.0)
 #define WHITE vec3(1.0, 1.0, 1.0)
-#define BLACK vec3(0.0, 0.0, 0.0)
 
 #define CAPSULE_RATIO 4.0
-#define param_hole_spacing 10.0
+#define param_hole_spacing 20.0
 #define param_hole_offset 0.0
-#define param_hole_proportion 0.66
+#define param_hole_proportion 0.9
+#define param_wall_spacing 25.0
 #define soft_corners 0.4
+#define param_warp_amount 0.5
 
 struct Object
 {
@@ -59,6 +58,20 @@ float random (vec2 st) {
 
 int randomInt (in vec2 st) {
     return int(floor(random(st) * 1000.0));
+}
+
+// returns 1.0, 2.0 or 3.0
+float randomScale(vec2 st)
+{
+    float rand = random(st);
+    
+    if (rand < 0.33) {
+        return 1.0;
+    } else if (rand < 0.66) {
+        return 2.0;
+    } else {
+        return 3.0;
+    }
 }
 
 vec3 randomColor(in vec2 st) {
@@ -158,7 +171,6 @@ float holes(in vec3 p, in float spacing, in float proportion)
     return d;
 }
 
-
 // This one works out the difference function without using the subtract
 float holes2(in vec3 p, in float spacing, in float proportion, in float wall_x, in float wall_thickness)
 {
@@ -202,24 +214,22 @@ float holes2(in vec3 p, in float spacing, in float proportion, in float wall_x, 
   }
 }
 
-  // which hole the capsule emerges from 
-  // int i_start = 0;
-  // int j_start = 12;
-
-  // which hole the capsule disappears into
-  // int i_end = 0;
-  // int j_end = 4;
-Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, in int j_end, in float speed)
+Object moving_capsule(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
 {
-    float initial_depth = param_hole_spacing * float(j_start);
-    float final_depth = param_hole_spacing * float(j_end);
+  float i_left = capsule_hole_indices.x;
+  float j_left = -capsule_hole_indices.y;
+  float i_right = capsule_hole_indices.z;
+  float j_right = -capsule_hole_indices.w;
+
+    float initial_depth = abs(param_hole_spacing * j_left);
+    float final_depth = abs(param_hole_spacing * j_right);
     // travel far enough to get disappear into the wall
-    float x_range = wall_spacing + 10.0;
+    float x_range = 3.0 * max(initial_depth, final_depth);
     float depth_swap_factor = final_depth / initial_depth;
 
     // t ramps from 0 to 1
     // the depth swaps at half the x distance, but this is not the time as we want the speeds to be proportional to the screen distance
-    float t = fmod(TIME * speed, 1.0);
+    float t = fmod(TIME * speed / 5., 1.0);
 
     float t_swap = depth_swap_factor / (1.0 + depth_swap_factor);
 
@@ -237,54 +247,101 @@ Object moving_capsule(in vec3 uv, in int i_start, in int j_start, in int i_end, 
     float compensated_radius = radius * moving_z;
 
     // the y coordinate also needs scaling by z to avoid changin the height of the capsule
-    float y = float(i_start) * param_hole_spacing / initial_depth;
+    float y = float(i_left) * param_hole_spacing / initial_depth;
     float compensated_y = y * moving_z;
 
     // color is based on the start and end hole indices, as these do not change
-    vec3 color1 = randomColor(vec2(i_start, j_start));
-    vec3 color2 = randomColor(vec2(i_end, j_end));
+    vec3 color1 = randomColor(vec2(i_left, j_left));
+    vec3 color2 = randomColor(vec2(i_right, j_right));
 
     Object c = capsule(uv, vec3(moving_x, compensated_y, -moving_z), vec2(compensated_length, compensated_radius), color1, color2);
     return c;
+}
+
+Object moving_capsule2(in vec3 uv, in vec4 capsule_hole_indices, in float speed)
+{
+  float i_left = capsule_hole_indices.x;
+  float j_left = capsule_hole_indices.y;
+  float i_right = capsule_hole_indices.z;
+  float j_right = capsule_hole_indices.w;
+
+// t goes from 0 to 1, and is used to calculate the position of the capsule
+  float t = fmod(TIME * speed / 5., 1.0);
+  float x_range = param_wall_spacing; 
+
+  // moving_x is the x position of the capsule, which moves from -x_range to x_range in "real" coordinates
+  float moving_x = scale(t, 0.0, 1.0, -x_range, x_range);
+
+  vec3 uv_t = uv;
+
+  // capsule y pos is at i by divided by j so that he scaling of the coordinates will move it to the correct position
+  // z is at one so it will scale to j
+  vec3 capsule_pos = vec3(moving_x, param_hole_spacing * i_left / j_left, param_hole_spacing * 1.0);
+  float scale_factor = 1.0;
+  if (uv.x < 0.0) {
+    // scale all the coordinates up by j left
+    scale_factor = j_left;
+    // but we want moving_x unaffected so scale that down
+  } else {
+    // scale all the coordinates up by j right
+    scale_factor = j_right;
+    // but we want moving_x unaffected so scale that down
+  }
+  // shrink the coords to scale the capsule position
+  uv_t /= scale_factor;
+
+  // color is based on the start and end hole indices, as these do not change
+  vec3 color1 = randomColor(vec2(i_left, j_left));
+  vec3 color2 = randomColor(vec2(i_right, j_right));
+
+// we want the radius to be small enough to fit in the smallest hole
+  float hole_size = param_hole_spacing * param_hole_proportion;
+  float radius = hole_size * 0.3 / max(j_left, j_right);
+  float length = CAPSULE_RATIO * radius;
+
+  Object c = capsule(uv_t, capsule_pos, vec2(length, radius), color1, color2);
+  // scale the distance back up by the scale factor
+  c.distance *= scale_factor;
+  return c;
 }
 
 /////////////////////
 ////    SCENE   /////
 /////////////////////
 Object scene(vec3 p) { 
+  const int NUM_CAPSULES = 15;
+  vec2 generator_coords[NUM_CAPSULES] = vec2[](
+    vec2(0.0, 1.0), vec2(1.0, 1.0), vec2(1.0, 3.0), vec2(2.0, 3.0),
+    vec2(1.0, 5.0), vec2(2.0, 5.0), vec2(3.0, 5.0), vec2(4.0, 5.0),
+    vec2(-1.0, 1.0), vec2(-1.0, 3.0), vec2(-2.0, 3.0),
+    vec2(-1.0, 5.0), vec2(-2.0, 5.0), vec2(-3.0, 5.0), vec2(-4.0, 5.0)
+  );
 
-  // TODO calculate i_end from i_start, j_start and j_end....
-  // the ratio between the difference in  row depths should be the same as the ratio between the column height
-  // e.g. if we start at row 2 and end at row 3, and start at column 4, and end at column 6
+  vec4 capsule_hole_indices = vec4(0.0, 4.0, 0.0, 6.0);
+  Object combined_capsules = moving_capsule2(p, capsule_hole_indices, 0.7);
 
-  // TODO: generate the hole index randomly whenever the capsule finishes its travel
-  // this will be difficult as we need to avoid them crossin eachother in the middle
-  // idea: each capsule has a screen height, and i and j are calculated to respect that.
-  // generate colors randomly
-  // generate the speed randomly
-    Object c0 = moving_capsule(p, 2, 4, 1, 4, 0.3);
+  for (int capsule_index = 0; capsule_index < 15; capsule_index++) {
+    vec2 generator_coord = generator_coords[capsule_index];
 
-    Object c1 = moving_capsule(p, 0, 14, 0, 3, 0.3);
-    Object c2 = moving_capsule(p, 1, 6, 2, 12, 0.09);
-    Object c3 = moving_capsule(p, 0, 2, 0, 10, -0.09);
-    Object c4 = moving_capsule(p, -2, 16, -1, 8, 0.8);
-    Object c5 = moving_capsule(p, -1, 5, -3, 15, 0.3);
-    Object c6 = moving_capsule(p, -4, 12, -1, 3, -0.4853);
-    Object c7 = moving_capsule(p, 3, 12, 3, 12, -0.6);
+    float random_scale_1 = randomScale(vec2(generator_coord.x, generator_coord.y + float(capsule_index)));
+    float random_scale_2 = randomScale(vec2(generator_coord.x  + float(capsule_index), generator_coord.y));
 
-    float wall_x_mirrored = abs(p.x);
+    vec4 capsule_hole_indices = vec4(generator_coord * random_scale_1, generator_coord * random_scale_2);
+    Object next_capsule = moving_capsule(p, capsule_hole_indices, random(generator_coord));
+    combined_capsules = minObj(next_capsule, combined_capsules);
+  }
 
-    float wall_thickness = 0.1 * param_hole_spacing;
-    
-    float wallRight = holes2(vec3(wall_x_mirrored, p.y + param_hole_offset, p.z), param_hole_spacing, param_hole_proportion, wall_spacing, wall_thickness);
+  float wall_x_mirrored = abs(p.x);
 
-    Object wallObj;
-    wallObj.distance = wallRight - soft_corners;
-    wallObj.color = vec3(1.0, 1.0, 1.0);
+  float wall_thickness = 0.1 * param_hole_spacing;
+  
+  float wallRight = holes2(vec3(wall_x_mirrored, p.y + param_hole_offset, p.z), param_hole_spacing, param_hole_proportion, param_wall_spacing, wall_thickness);
 
-    Object capsules = minObj(minObj(minObj(minObj(minObj(minObj(minObj(c0,c1), c2),c3), c4), c5), c6, c7);
-    return minObj(capsules, wallObj);
-}
+  Object wallObj;
+  wallObj.distance = wallRight - soft_corners;
+  wallObj.color = vec3(1.0, 1.0, 1.0);
+
+  return minObj(combined_capsules, wallObj);
 }
 
 Object raymarch(vec3 ro, vec3 rd) {
@@ -336,20 +393,41 @@ float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k ) {
   return resultingShadowColor ;
 }
 
-void mainImage(out vec4 fragColor, in vec2 fragCoord) {
-  vec2 uv = fragCoord.xy / iResolution.xy;
+vec3 rotate(in vec3 v, in vec3 axis, in float angle) {
+  float s = sin(angle);
+  float c = cos(angle);
+  return v * c + cross(axis, v) * s + axis * dot(axis, v) * (1.0 - c);
+}
+
+void main() {
+  vec2 uv = gl_FragCoord.xy/RENDERSIZE.xy;
   uv -= 0.5;
-  uv.x *= iResolution.x / iResolution.y;
+  uv.x *= RENDERSIZE.x / RENDERSIZE.y;
 
   // Light falls directly downwards for now
   vec3 lightDirectionDiffuse = normalize(vec3(-0.3, 1.0, 0.0));
-  vec3 lightDirectionDiffuse2 = normalize(vec3(0.0, 0.0, 2.0));
-  vec3 lightDirectionSpecular = normalize(vec3(-1.0, 2.0, 1.5));
+  vec3 lightDirectionDiffuse2 = normalize(vec3(0.0, 0.0, -2.0));
+  vec3 lightDirectionSpecular = normalize(vec3(-1.0, 2.0, -1.5));
 
   // CAMERA
   vec3 ro = vec3(0.0, 0.0, 0.0);
-  // negative z is into the picture
-  vec3 rd = normalize(vec3(uv, -1.0));
+  // extra fish eye rotation
+  float warp_angle = param_warp_amount * 3.14159 * distance(uv, vec2(0.0, 0.0));
+  vec3 axis_angle = normalize(vec3(uv.x, uv.y, 0.0));
+  // rotate uv around the z axis -90 degrees
+  axis_angle = rotate(axis_angle, vec3(0.0, 0.0, 1.0), 3.14159 * 0.5);
+
+  vec3 rd = normalize(vec3(uv.x, uv.y, 1.0));  
+  // use the mouse to rotate the camera
+  float mouse_angle_x = iMouse.x / RENDERSIZE.x * 3.14159 * 2.0;
+  rd = rotate(rd, axis_angle, mouse_angle_x);
+  // rotate around uv by y ange
+  float mouse_angle_y = iMouse.y / RENDERSIZE.y * 3.14159 * 2.0;
+  rd = rotate(rd, vec3(uv, 0.0), mouse_angle_y);
+  // apply the warp angle
+
+  rd = rotate(normalize(rd), axis_angle, warp_angle);
+
 
   Object o = raymarch(ro, rd);
   float d = o.distance;
@@ -372,5 +450,5 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     color = c * max(diffuse, 0.3 * diffuse2) + specularCol * shadows * shadows2;
   }
 
-  fragColor = vec4(color, 1.0);
+  gl_FragColor = vec4(color, 1.0);
 }
