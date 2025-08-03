@@ -1,14 +1,25 @@
 // PARAMS
-#define sphere_scale 1.5
+#define sphere_scale 1.8
+#define sphere_height 0.0
 #define x_speed 1.0
 #define z_speed 0.9
 #define cuboid_radius 0.13
-#define reflectivity 0.9
+#define reflectivity 0.4
+#define smoothness 0.01
+#define light_narrowness 14.0
+#define param_mirror_plane_y 4.0
 
 // defines
 #define MAX_STEPS 700
 #define MAX_DIST 100.0
 #define SURFACE_DIST 0.001
+
+float smin( float a, float b, float k )
+{
+    k *= 1.0/(1.0-sqrt(0.5));
+    float h = max( k-abs(a-b), 0.0 )/k;
+    return min(a,b) - k*0.5*(1.0+h-sqrt(1.0-h*(h-2.0)));
+}
 
 float sdRoundBox( vec3 p, vec3 b, float r )
 {
@@ -31,7 +42,7 @@ float repeated_cuboid(vec3 p3, float s) {
       float size_vert = 0.1;
       float size_depth = 0.5;
       
-      d = min(d, sdRoundBox(vec3(r.x, p3.y, r.y), vec3(size_horiz, size_vert, size_depth), cuboid_radius));
+      d = smin(d, sdRoundBox(vec3(r.x, p3.y, r.y), vec3(size_horiz, size_vert, size_depth), cuboid_radius), smoothness);
     }
   return d;
 }
@@ -41,11 +52,11 @@ float mirror(float coord, float mirror_position) {
 }
 
 float reflective_sphere_scene(vec3 p) {
-  p.y = mirror(p.y, 5.0);
+  p.y = mirror(p.y, 2.0);
   p.x = mirror(p.x, 2.0);
   p.z = mirror(p.z, 3.0);
 
-  vec3 sphere_pos = vec3(0.0, 2.5, 0.0);
+  vec3 sphere_pos = vec3(0.0, -sphere_height, 0.0);
   p -= sphere_pos;
   float sphere = length(p) - sphere_scale;
   return sphere;
@@ -54,7 +65,7 @@ float reflective_sphere_scene(vec3 p) {
 float scene(vec3 p) {
   float plane1 = p.y;
   p.y -= 0.9;
-  //p.y = mirror(p.y, 3.0);
+  p.y = mirror(p.y, param_mirror_plane_y);
   vec3 pcubs = p;
   
   float cubs = repeated_cuboid(pcubs, 2.0);
@@ -62,7 +73,7 @@ float scene(vec3 p) {
   p.z -= moving_camera_z;
 
   float sphere = reflective_sphere_scene(p);
-  return min(plane1, min(cubs, sphere));
+  return smin(plane1, smin(cubs, sphere, smoothness), smoothness);
 }
 
 
@@ -109,34 +120,43 @@ struct RayMarchResult {
   vec3 color;
   vec3 normal;
   vec3 position;
+  bool hit;
 };
 
-// without reflections
-RayMarchResult do_raymarch_color(vec3 ro, vec3 rd, vec3 lightPosition)
+RayMarchResult do_raymarch(vec3 ro, vec3 rd, vec3 lightPosition)
 {
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
 
   vec3 color = vec3(0.0);
-  vec3 normal = vec3(1.0);
+  vec3 normal = vec3(0.0, 1.0, 0.0); // default normal
 
   if (d < MAX_DIST) {
     normal = getNormal(p);
-    vec3 lightDirection = normalize(lightPosition - p);
-
-    float diffuse = max(dot(normal, lightDirection), 0.0);
-    float specular = pow(max(dot(reflect(-lightDirection, normal), rd), 0.0), 32.0);
-    float distance_dimming = min(8.0 / pow(d, 2.0 / 3.0), 1.0);
-
-    color = vec3(1.0, 1.0, 1.0) * diffuse + specular * vec3(1.0);
+    // a small amount of ambient light
+    color += vec3(0.1, 0.1, 0.1);
+    // diffuse light from the light source
+    float diffuse = max(dot(normalize(lightPosition - p), normal), 0.0);
+    color += diffuse * vec3(0.8, 0.8, 0.8);
+    // specular light
+    vec3 lightDir = normalize(lightPosition - p);
+    vec3 viewDir = normalize(ro - p);
+    vec3 reflectDir = reflect(-lightDir, normal);
+    float specular = pow(max(dot(viewDir, reflectDir), 0.0), light_narrowness);
+    color += specular * vec3(1.0, 1.0, 1.0);
   }
   // if we are looking directly at the light, we make a glow effect
-    vec3 light_glow = vec3(0.0, 1.0, 1.0);
-    float light_intensity = max(dot(normalize(lightPosition), normalize(rd)), 0.0);
-    light_glow = light_glow * pow(light_intensity, 23.0);
+  vec3 light_glow = vec3(0.0, 2.2, 2.0);
+  float light_intensity = max(dot(normalize(lightPosition - ro), normalize(rd)), 0.0);
+  light_glow = light_glow * pow(light_intensity, light_narrowness);
 
-  color = 0.8 * color + light_glow;
-  return RayMarchResult(color, normal, p);
+  return RayMarchResult(color + light_glow, normal, p, d < MAX_DIST);
+}
+
+vec3 random3D() {
+  return vec3(fract(sin(dot(gl_FragCoord.xyz, vec3(12.9898, 78.233, 45.164))) * 43758.5453),
+               fract(sin(dot(gl_FragCoord.xyz, vec3(63.726, 12.9898, 78.233))) * 43758.5453),
+               fract(sin(dot(gl_FragCoord.xyz, vec3(45.164, 63.726, 12.9898))) * 43758.5453));
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -148,30 +168,24 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   float moving_camera_x = 0.0; // x_speed * (iTime / 2.0) * 7.0;
   float moving_camera_z = -z_speed * iTime;
   vec3 lightPosition =
-      vec3(moving_camera_x - 10.0, 2.0, moving_camera_z - 10.0);
+      vec3(moving_camera_x - 2.0, 5.0, moving_camera_z - 10.0);
 
   vec3 ro = vec3(moving_camera_x, 2.0, moving_camera_z + 10.0);
   vec3 rd = normalize(vec3(uv, -1.0));
 
-vec3 color = vec3(0.0);
+  vec3 color = vec3(0.0);
 
-RayMarchResult result = do_raymarch_color(ro, rd, lightPosition);
-vec3 reflected_rd = reflect(rd, result.normal);
-RayMarchResult reflected_result = do_raymarch_color(result.position + result.normal * 0.01, reflected_rd, lightPosition);
-// repeat the reflections
-reflected_rd = reflect(rd, reflected_result.normal);
-RayMarchResult second_reflected_result = do_raymarch_color(reflected_result.position + reflected_result.normal * 0.01, reflected_rd, lightPosition);
-color = mix(color, second_reflected_result.color, reflectivity);
+  RayMarchResult result = do_raymarch(ro, rd, lightPosition);
 
-reflected_rd = reflect(rd, second_reflected_result.normal);
-RayMarchResult third_reflected_result = do_raymarch_color(second_reflected_result.position + second_reflected_result.normal * 0.01, reflected_rd, lightPosition);
-color = mix(color, third_reflected_result.color, reflectivity);
-
-// one more reflection for luck
-reflected_rd = reflect(rd, third_reflected_result.normal);
-RayMarchResult fourth_reflected_result = do_raymarch_color(third_reflected_result.position +
-    third_reflected_result.normal * 0.01, reflected_rd, lightPosition);
-color = mix(color, fourth_reflected_result.color, reflectivity);
+  const int MAX_REFLECTIONS = 9;
+  for (int i = 0; i < MAX_REFLECTIONS; i++) {
+    vec3 reflected_rd = reflect(rd, result.normal);
+    result = do_raymarch(result.position + result.normal * 0.01, reflected_rd, lightPosition);
+    if (!result.hit) {
+      break;
+    }
+    color = mix(color, result.color, reflectivity);
+  }
 
   fragColor = vec4(color, 1.0);
 }
