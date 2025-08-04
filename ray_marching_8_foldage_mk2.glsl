@@ -6,32 +6,14 @@
 #define PI 3.14159265358979323846
 #define HALF_SQRT2 0.7071067811865476
 
-#define param_scale_factor 1.23
-#define param_smoothness 0.05
+#define param_scale_factor 1.18
+#define param_smoothness 0.02
 #define param_twist_amount 0.25
 
-// Precomputed 90-degree rotation matrices
-// TODO we don't need a whole 3D matrix for this, just swizzle the right stuff
-const mat3 rot_x_90 = mat3(
-    1.0, 0.0, 0.0,
-    0.0, 0.0, -1.0,
-    0.0, 1.0, 0.0
-);
+// 255, 199, 238
+#define NUM_COLS 7
 
-const mat3 rot_y_90 = mat3(
-    0.0, 0.0, -1.0,
-    0.0, -1.0, 0.0,
-    1.0, 0.0, 0.0
-);
-
-const mat3 rot_z_90 = mat3(
-    0.0, -1.0, 0.0,
-    1.0, 0.0, 0.0,
-    0.0, 0.0, 1.0
-);
-
-// Array of rotation matrices (if your GLSL version supports it)
-const mat3 rots[3] = mat3[3](rot_x_90, rot_y_90, rot_z_90);
+const vec3 colors[NUM_COLS] = vec3[NUM_COLS](vec3(0.4), vec3(0.0, 1.0, 1.0), vec3(0.6, 0.6, 0.6), vec3(1.0, 0.97, 0.9), vec3(0.6, 0.6, 0.6), vec3(0.0, 1.0, 1.0), vec3(4.0, 0.97, 0.9));
 
 // cubic polynomial smooth min courtesy of IQ
 float smin( float a, float b, float k )
@@ -62,6 +44,20 @@ mat3 rotationMatrix(float angle, vec3 axis) {
               oc * axis.x * axis.z - s * axis.y, oc * axis.y * axis.z + s * axis.x, oc * axis.z * axis.z + c);
 }
 
+float almostIdentity( float x, float n )
+{
+    return sqrt(x*x+n*n);
+}
+
+float mirror_repeat_soft(float x, float m1, float m2) 
+{
+  float ph = fract((x - m1) / (2.0 * (m2 - m1)));
+  float tri = min(ph, 1.0 - ph);
+  float soft_tri = 1.0 - almostIdentity(1.0 - tri, 0.3);
+  return soft_tri * 2.0 * (m2 - m1);
+}
+
+
 // repeating mirror function:
 // with 2 mirrors at m1 and m2
 float mirror_repeat(float x, float m1, float m2) 
@@ -70,48 +66,54 @@ float mirror_repeat(float x, float m1, float m2)
   return min(ph, 1.0 - ph) * 2.0 * (m2 - m1);
 }
 
-float scene(vec3 p0) {
+float scene(vec3 p0, out int oid) {
   float distance = length(p0);
   float thingy = 0.5 * sin(iTime / 2.0) + 0.5;
 
   // infinite mirror in all directions
-  p0.y = mirror_repeat(p0.y, -1.75, 1.75);
-  p0.x = mirror_repeat(p0.x, -1.75, 1.75);
-  p0.z = mirror_repeat(p0.z, -1.75, 1.75);
+  p0.y = mirror_repeat_soft(p0.y, -1.75, 1.75);
+  p0.x = mirror_repeat_soft(p0.x, -1.75, 1.75);
+  p0.z = mirror_repeat_soft(p0.z, -1.75, 10.0);
 
   vec3 box_pos = vec3(0.0, 0.0, 0.0);
   vec3 box_size = vec3(0.345, 0.1, 0.4);
 
   p0 -= box_pos;
   float displace = 6.0 * thingy;
-  float d = sdRoundBox(p0, box_size, 0.06);
+
+  // The center box
+  float d = sdRoundBox(p0, box_size, param_smoothness);
   vec3 p1 = p0;
 
-    float scale = 1.0;
-    float radius = param_smoothness;
-    float smoothing = param_smoothness;
+  float scale = 1.0;
+  float radius = param_smoothness;
+  float smoothing = param_smoothness;
 
-    // mirror the scene around the x = y plane
+  // mirror the scene around the x = y plane
+  p1.xy = p1.y > p1.x ? p1.yx : p1.xy;
+  // similarly for the x = z plane
+  p1.xz = p1.z > p1.x ? p1.zx : p1.xz;
+  // and the z = y plane
 
-
-    for (int i = 0; i < 10; i++) {
-      scale *= param_scale_factor;
-      p1 = p1 * param_scale_factor;
-      p1.x -= displace * box_size.x;
-      radius *= param_scale_factor;
-      smoothing = smoothing / param_scale_factor;
-      float rep_d = sdRoundBox(p1, box_size, radius) / scale;
-      d = smin(d, rep_d, smoothing);
-    }
+  for (int i = 0; i < 12; i++) {
+    scale *= param_scale_factor;
+    p1 = p1 * param_scale_factor;
+    p1.x -= displace * box_size.x;
+    radius *= param_scale_factor;
+    smoothing = smoothing / param_scale_factor;
+    float rep_d = sdRoundBox(p1, box_size, radius) / scale;
+    oid = rep_d < d ? i  + 1 : oid;
+    d = smin(d, rep_d, smoothing);
+  }
   return d;
 }
 
-float raymarch(vec3 ro, vec3 rd) {
+float raymarch(vec3 ro, vec3 rd, out int oid) {
   float dO = 0.0;
 
   for (int i = 0; i < MAX_STEPS; i++) {
     vec3 p = ro + rd * dO;
-    float dS = scene(p);
+    float dS = scene(p, oid);
 
     dO += dS;
 
@@ -124,15 +126,17 @@ float raymarch(vec3 ro, vec3 rd) {
 
 vec3 getNormal(vec3 p) {
   vec2 e = vec2(.001, 0);
-  vec3 n = scene(p) - vec3(scene(p - e.xyy), scene(p - e.yxy), scene(p - e.yyx));
+  int oid = 0;
+  vec3 n = scene(p, oid) - vec3(scene(p - e.xyy, oid), scene(p - e.yxy, oid), scene(p - e.yyx, oid));
   return normalize(n);
 }
 
 float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
   float resultingShadowColor = 1.0;
   float t = mint;
+  int oid = 0;
   for (int i = 0; i < 50 && t < maxt; i++) {
-    float h = scene(ro + rd * t);
+    float h = scene(ro + rd * t, oid);
     if (h < 0.001)
       return 0.0;
     resultingShadowColor = min(resultingShadowColor, k * h / t);
@@ -166,9 +170,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   rd = rotation * rd;
   lightPosition1 = rotation * lightPosition1;
 
-  float d = raymarch(ro, rd);
+  int oid = 0;
+  float d = raymarch(ro, rd, oid);
   vec3 p = ro + rd * d;
 
+  
   vec3 color = vec3(0.0);
 
   if (d < MAX_DIST) {
@@ -178,11 +184,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float diffuse1 = max(dot(normal, lightDirection1), 0.0) + 0.05;
     float shadows1 = softShadows(p, lightDirection1, 0.1, 5.0, 8.0);
 
-    vec3 lightColor1 = vec3(0.0, 1.0, 1.0);
+    vec3 lightColor1 = colors[oid % NUM_COLS];
 
     color = lightColor1 * (diffuse1 * 0.5 * (0.5 + shadows1));
 
-// make this exponential
+  // make this exponential
     float fogFactor = clamp(d / (0.9 * MAX_DIST), 0.0, 1.0);
     color = mix(color, vec3(0.0, 0.0, 0.1), fogFactor);
   }
