@@ -10,6 +10,7 @@
 #define param_twist_amount 0.25
 
 // Precomputed 90-degree rotation matrices
+// TODO we don't need a whole 3D matrix for this, just swizzle the right stuff
 const mat3 rot_x_90 = mat3(
     1.0, 0.0, 0.0,
     0.0, 0.0, -1.0,
@@ -31,22 +32,12 @@ const mat3 rot_z_90 = mat3(
 // Array of rotation matrices (if your GLSL version supports it)
 const mat3 rots[3] = mat3[3](rot_x_90, rot_y_90, rot_z_90);
 
-// cubic polynomial
+// cubic polynomial smooth min courtesy of IQ
 float smin( float a, float b, float k )
 {
     k *= 6.0;
     float h = max( k-abs(a-b), 0.0 )/k;
     return min(a,b) - h*h*h*k*(1.0/6.0);
-}
-
-float sdSphere(vec3 p, float radius) {
-  return length(p) - radius;
-}
-
-float sdBox( vec3 p, vec3 b )
-{
-  vec3 q = abs(p) - b;
-  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
 }
 
 float sdRoundBox( vec3 p, vec3 b, float r )
@@ -55,14 +46,8 @@ float sdRoundBox( vec3 p, vec3 b, float r )
   return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0) - r;
 }
 
-float smoothmin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
-
-// mirror around a plane
 vec3 mirror_plane(vec3 p, vec3 normal, float d) {
-  float dist = dot(p, normal) + d;// distance from the point to the plane
+  float dist = dot(p, normal) + d;
   return p - abs(2.0 * dist * normal);
 }
 
@@ -88,7 +73,7 @@ float scene(vec3 p0) {
   float distance = length(p0);
   float thingy = 0.5 * sin(iTime / 2.0) + 0.5;
 
-  // infinite mirror in y direction
+  // infinite mirror in all directions
   p0.y = mirror_repeat(p0.y, -1.75, 1.75);
   p0.x = mirror_repeat(p0.x, -1.75, 1.75);
   p0.z = mirror_repeat(p0.z, -1.75, 1.75);
@@ -100,25 +85,27 @@ float scene(vec3 p0) {
   float displace = 6.0 * thingy;
   float d = sdRoundBox(p0, box_size, 0.06);
   vec3 p1 = p0;
+
+  // There must be a faster (non-loop) way to do this, by 
+  // just mirroring the coordinates repeatedly to 
+  // flip everything by 90 degrees...
   for (int i = 0; i < 3; i++) {
-      mat3 rotation = rots[i]; //90 degrees
-      p1 = rotation * p0;
+    mat3 rotation = rots[i];
+    p1 = rotation * p0;
 
-      float scale = 1.0;
-      float radius = param_smoothness;
-      float smoothing = param_smoothness;
+    float scale = 1.0;
+    float radius = param_smoothness;
+    float smoothing = param_smoothness;
 
-      for (int i = 0; i < 12; i++) {
-          scale *= param_scale_factor;
-
-          
-          p1 = p1 * param_scale_factor;
-          p1.x -= displace * box_size.x;
-          radius *= param_scale_factor;
-          smoothing = smoothing / param_scale_factor;
-          float rep_d = sdRoundBox(p1, box_size, radius) / scale;
-          d = smin(d, rep_d, smoothing);
-      }
+    for (int i = 0; i < 10; i++) {
+      scale *= param_scale_factor;
+      p1 = p1 * param_scale_factor;
+      p1.x -= displace * box_size.x;
+      radius *= param_scale_factor;
+      smoothing = smoothing / param_scale_factor;
+      float rep_d = sdRoundBox(p1, box_size, radius) / scale;
+      d = smin(d, rep_d, smoothing);
+    }
   }
   return d;
 }
@@ -141,10 +128,7 @@ float raymarch(vec3 ro, vec3 rd) {
 
 vec3 getNormal(vec3 p) {
   vec2 e = vec2(.001, 0);
-
-  vec3 n =
-      scene(p) - vec3(scene(p - e.xyy), scene(p - e.yxy), scene(p - e.yyx));
-
+  vec3 n = scene(p) - vec3(scene(p - e.xyy), scene(p - e.yxy), scene(p - e.yyx));
   return normalize(n);
 }
 
@@ -166,31 +150,25 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 lightPosition1 =
-      vec3(10.0, 6.0, 10.0);
-    vec3 lightPosition2 =
-      vec3(-10.0, -6.0, -10.0);
+  vec3 lightPosition1 = vec3(10.0, 6.0, 10.0);
+  vec3 lightPosition2 = vec3(-10.0, -6.0, -10.0);
 
   // rotate the whole scene according to the mouse position
   // such that we always look at the center of the scene
   vec3 ro = vec3(0.0, 0.0, 9.0);
-    float angle_x = -(2.0 * iMouse.x / iResolution.x - 1.0) * 6.28318530718; // 2 * PI
-    float angle_y = -(2.0 * iMouse.y / iResolution.y - 1.0) * 6.28318530718; // 2 * PI
+  float angle_x = -(2.0 * iMouse.x / iResolution.x - 1.0) * 6.28318530718; // 2 * PI
+  float angle_y = -(2.0 * iMouse.y / iResolution.y - 1.0) * 6.28318530718; // 2 * PI
 
-    // slowly revolve the x
-    angle_x += x_speed * iTime;
+  // slowly revolve the x
+  angle_x += x_speed * iTime;
 
-    mat3 rotation = rotationMatrix(angle_x, vec3(0.0, 1.0, 0.0)) *
-                    rotationMatrix(angle_y, vec3(1.0, 0.0, 0.0));
-    ro = rotation * (ro - vec3(0.0, 0.0, -1.0)) + vec3(0.0, 0.0, -1.0);
+  mat3 rotation = rotationMatrix(angle_x, vec3(0.0, 1.0, 0.0)) *
+                  rotationMatrix(angle_y, vec3(1.0, 0.0, 0.0));
+  ro = rotation * (ro - vec3(0.0, 0.0, -1.0)) + vec3(0.0, 0.0, -1.0);
 
   vec3 rd = normalize(vec3(uv, -1.0));
-  // rotate the ray direction
   rd = rotation * rd;
-  // rotate the light positions
   lightPosition1 = rotation * lightPosition1;
-  lightPosition2 = rotation * lightPosition2;
-
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
@@ -200,19 +178,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
     vec3 lightDirection1 = normalize(lightPosition1 - p);
-    vec3 lightDirection2 = normalize(lightPosition2 - p);
 
     float diffuse1 = max(dot(normal, lightDirection1), 0.0) + 0.05;
-    float diffuse2 = max(dot(normal, lightDirection2), 0.0) + 0.05;
     float shadows1 = softShadows(p, lightDirection1, 0.1, 5.0, 8.0);
-    float shadows2 = softShadows(p, lightDirection2, 0.1, 5.0, 8.0);
 
     vec3 lightColor1 = vec3(0.0, 1.0, 1.0);
-    vec3 lightColor2 = vec3(0.2, 0.0, 0.0);
 
     color = lightColor1 * (diffuse1 * 0.5 * (0.5 + shadows1));
 
-    // apply distance fog
+// make this exponential
     float fogFactor = clamp(d / (0.9 * MAX_DIST), 0.0, 1.0);
     color = mix(color, vec3(0.0, 0.0, 0.1), fogFactor);
   }
