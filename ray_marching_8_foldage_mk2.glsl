@@ -4,6 +4,7 @@
 #define MAX_DIST 200.0
 #define SURFACE_DIST 0.01
 #define PI 3.14159265358979323846
+#define HALF_SQRT2 0.7071067811865476
 
 #define param_scale_factor 1.23
 #define param_smoothness 0.05
@@ -86,16 +87,12 @@ float scene(vec3 p0) {
   float d = sdRoundBox(p0, box_size, 0.06);
   vec3 p1 = p0;
 
-  // There must be a faster (non-loop) way to do this, by 
-  // just mirroring the coordinates repeatedly to 
-  // flip everything by 90 degrees...
-  for (int i = 0; i < 3; i++) {
-    mat3 rotation = rots[i];
-    p1 = rotation * p0;
-
     float scale = 1.0;
     float radius = param_smoothness;
     float smoothing = param_smoothness;
+
+    // mirror the scene around the x = y plane
+
 
     for (int i = 0; i < 10; i++) {
       scale *= param_scale_factor;
@@ -106,7 +103,6 @@ float scene(vec3 p0) {
       float rep_d = sdRoundBox(p1, box_size, radius) / scale;
       d = smin(d, rep_d, smoothing);
     }
-  }
   return d;
 }
 
