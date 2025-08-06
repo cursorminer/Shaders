@@ -20,18 +20,14 @@ float grid_sdf(vec2 p, vec2 scale, vec2 movement)
 
 ivec3 tile_coord(vec3 uv_rhom)
 {
-    int x = int(floor(uv_rhom.x));
-    int y = int(floor(uv_rhom.y));
-    int z = int(floor(uv_rhom.z));
-    return ivec3(x,y,z);
+    return ivec3(int(floor(uv_rhom.x)),int(floor(uv_rhom.y)),int(floor(uv_rhom.z)));
 }
 
-vec3 barycentric(vec3 uv_rhom)
+vec3 barycentric(vec3 uv_rhom, bool upsidedown)
 {
-    // TODO this is wrong and a complete guess
-    float x = fract(uv_rhom.x);
-    float y = fract(uv_rhom.y);
-    float z = fract(uv_rhom.z);
+    float x = upsidedown ? 1.0 - fract(uv_rhom.x): fract(uv_rhom.x);
+    float y = upsidedown ? 1.0 - fract(uv_rhom.y): fract(uv_rhom.y);
+    float z = upsidedown ? fract(uv_rhom.z) : 1.0 - fract(uv_rhom.z);
     return normalize(vec3(x,y,z));
 }
 
@@ -43,22 +39,23 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
     uv *= 10.0;
 
-    // tilt the grid to create equilateral rhombus
     float x_scale = 1.0 / (2.0 * IRT3);
     float x_offset  = 0.5 * uv.y;
     vec3 uv_rhom = vec3(uv.x * x_scale - x_offset, uv.y, uv.x * x_scale + x_offset);
 
     // work out triangle tile int coord
     ivec3 t = tile_coord(uv_rhom);
+    bool upsidedown = (t.x+ t.y + t.z) % 2 != 0;
     // work out barycentric coord
-    vec3 b = barycentric(uv_rhom);
+    vec3 b = barycentric(uv_rhom, upsidedown);
 
     int ox = abs(t.x % 2);
     int oy = abs(t.y % 2);
     int oz = abs(t.z % 2);
 
     // draw something meaningful, e.g. a hue triangle
-    vec3 col = colors[(ox + oy + oz) % 3];
+    vec3 hue = b;
+    vec3 col = mix(colors[(ox + oy + oz) % 3], b, 0.99);
 
     // Output to screen
     fragColor = vec4(col,1.0);
