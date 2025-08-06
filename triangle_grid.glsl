@@ -31,20 +31,41 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 tile_coord)
     bool even_y = tile_coord.y % 2 == 0;
     bool even_z =  tile_coord.z % 2 == 0;
 
-    // 
-    float fx = even_z ? fract(uv_rhom.x) : 1.0 - fract(uv_rhom.z);
-    float fy = even_z ? fract(uv_rhom.x) : 1.0 - fract(uv_rhom.z);
-    float fz = uv_rhom.z > 1.0 ? fract(uv_rhom.z) : 1.0 - fract(uv_rhom.z);
+    float fx = fract(uv_rhom.x);
+    float fy = fract(uv_rhom.y);
+    float fz = fract(uv_rhom.z);
 
-    // There are 6 possibilities for which tri we are in in the hex;
+    // There are 8 possibilities for which tri we are in in the hex, going clockwise:
+    // For upward facing tri:
+    // the x coordinate controls bottom right corner
+    // the y coordinate constrols top
+    // the z coordingate controls bottom left
+    // for downward:
+    // x top left
+    // y bottom
+    // z top right
+
+    // TODO there HAS to be an easier way than this!!
+    // note 
     if (even_x && even_y && even_z)
     {
+        return vec3(fx, fy, 1.0 - fz);
+    } else if (even_x && !even_y && even_z) {
+        return vec3(fz, 1.0 - fy, 1.0 - fx);
+    } else if (even_x && !even_y && !even_z) {
+        return vec3(1.0 - fz, fx, fy);
+    } else if (!even_x && !even_y && !even_z) {
+        return vec3(1.0 - fy, 1.0 - fx, fz);
+    } else if (!even_x && even_y && !even_z) {
+        return vec3(fy, 1.0 - fz, fx);
+    } else if (!even_x && even_y && even_z) {
+        return vec3(1.0 - fx, fz, 1.0 - fy);
+    } else if (even_x && even_y && !even_z) {
+        return vec3(1.0 - fy, 1.0 - fx, fz);
     }
 
-    float x =  fx;
-    float y =  fy;
-    float z =  0.0;
-    return vec3(x,y,z);
+
+    return vec3(fy, 1.0 - fz, fx);
 }
 
 vec3 barycentric(vec3 uv_rhom, bool upsidedown)
