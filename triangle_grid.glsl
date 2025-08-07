@@ -126,6 +126,13 @@ vec3 rhombus_coords(vec2 screen_coord)
     return uv_rhom;
 }
 
+// a distance function in barycentric coordinates
+float triSdf(vec3 b, vec3 p, float radius)
+{
+    vec3 diff = p - b;
+    return length(diff) - radius;
+}
+
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
     vec3 uv_rhom = rhombus_coords(fragCoord);
@@ -144,15 +151,9 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     // draw something meaningful, e.g. a hue triangle
     vec3 hue = b;
 
-    //vec3 poly[3] = vec3[3](vec3(1.0, 2.0, 2.0), vec3(2.5, 0.2, 0.5), vec3(0.0, 10., 10.));
+    float d = triSdf(b, b_mouse, 0.04);
 
-    // b -= 0.333; // this puts 0,0,0 at the center
-    // b *= 1.5; // this puts 1 at the corners 
-    // float d1 = sdBox(b.xy, vec2(0.1, 0.1));
-    // float d2 = sdBox(b.yz, vec2(0.01, 0.01));
-    // float d3 = sdBox(b.xz, vec2(0.1, 0.05));
-    // float d = min(d1, min(d2, d3));
-    // col = mix(vec3(0.0), hue, smoothstep(0.0, 0.02, d));
+    hue = mix(hue, vec3(0.0), 1.0 - smoothstep(0.0, 0.02, d));
 
     // Output to screen
     fragColor = vec4(hue,1.0);
