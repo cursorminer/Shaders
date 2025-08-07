@@ -1,5 +1,5 @@
 #define x_speed 0.0262
-#define z_speed 0.3362
+#define y_speed 0.3362
 #define MAX_STEPS 100
 #define MAX_DIST 250.0
 #define SURFACE_DIST 0.01
@@ -9,9 +9,11 @@
 #define param_scale_factor 1.18
 #define param_smoothness 0.02
 
-#define NUM_COLS 7
+#define NUM_COLS 8
 
-const vec3 colors[NUM_COLS] = vec3[NUM_COLS](vec3(0.4), vec3(0.0, 1.0, 1.0), vec3(0.6, 0.6, 0.6), vec3(1.0, 0.97, 0.9), vec3(0.6, 0.6, 0.6), vec3(0.0, 1.0, 1.0), vec3(4.0, 0.97, 0.9));
+const vec3 box_size = vec3(0.345, 0.1, 0.4);
+
+const vec3 colors[NUM_COLS] = vec3[NUM_COLS](vec3(0.4), vec3(0.0, 1.0, 1.0), vec3(0.6, 0.6, 0.6), vec3(1.0, 0.97, 0.9), vec3(0.44, 0.5, 0.7), vec3(0.0, 1.0, 1.0), vec3(4.0, 0.97, 0.9), vec3(0.45, 0.35, 0.02));
 
 // cubic polynomial smooth min courtesy of IQ
 float smin( float a, float b, float k )
@@ -84,7 +86,7 @@ float scene(vec3 p0, out int oid, in vec3 movement) {
   p0.z = mirror_repeat_soft(p0.z, -1.75, 10.0);
 
   vec3 box_pos = vec3(0.0, 0.0, 0.0);
-  vec3 box_size = vec3(0.345 - movement.y * 0.07, 0.1 + movement.y * 0.3, 0.4 - movement.y * 0.09);
+  vec3 box_size = vec3(box_size.x - movement.y * 0.07, box_size.y + movement.y * 0.3, box_size.z - movement.y * 0.09);
 
   p0 -= box_pos;
 
@@ -102,7 +104,9 @@ float scene(vec3 p0, out int oid, in vec3 movement) {
   p1.xz = p1.z > p1.x ? p1.zx : p1.xz;
   // and the z = y plane
 
-  for (int i = 0; i < 12; i++) {
+  const int NUM_ITERS = 12;
+
+  for (int i = 0; i < NUM_ITERS; i++) {
     scale *= param_scale_factor;
     p1 = p1 * param_scale_factor;
     p1.x -= movement.x * box_size.x;
@@ -175,6 +179,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   // slowly revolve the x
   angle_x += x_speed * iTime;
+  angle_y += y_speed * iTime / 6.0;
 
   mat3 rotation = rotationMatrix(angle_x, vec3(0.0, 1.0, 0.0)) *
                   rotationMatrix(angle_y, vec3(1.0, 0.0, 0.0));
