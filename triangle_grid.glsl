@@ -23,8 +23,7 @@ ivec3 tile_coord(vec3 uv_rhom)
     return ivec3(int(floor(uv_rhom.x)),int(floor(uv_rhom.y)),int(floor(uv_rhom.z)));
 }
 
-// TODO try making barycentric coords where a zero is always next to the same zero 
-// in all 6 neighbouring tiles (for hex symmetry)
+// TODO this can surely be simplified
 vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
 {
     vec3 f = fract(uv_rhom);
@@ -126,11 +125,20 @@ vec3 rhombus_coords(vec2 screen_coord)
     return uv_rhom;
 }
 
-// a distance function in barycentric coordinates
+// a distance function in barycentric coordinates that draws an eq triangle
 float triSdf(vec3 b, vec3 p, float radius)
 {
+    // play around with the removing various minus signs and abs to make cool stuff
     vec3 diff = p - b;
-    return length(diff) - radius;
+    if (diff.x > 0.0 && diff.y > 0.0)
+    {
+        return abs(diff.z) - radius;
+    }
+    else if (diff.x > 0.0 && diff.z < 0.0)
+    {
+        return abs(diff.y) - radius;
+    } 
+    return abs(diff.x) - radius;
 }
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
@@ -151,7 +159,7 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     // draw something meaningful, e.g. a hue triangle
     vec3 hue = b;
 
-    float d = triSdf(b, b_mouse, 0.04);
+    float d = triSdf(b, b_mouse, 0.1);
 
     hue = mix(hue, vec3(0.0), 1.0 - smoothstep(0.0, 0.02, d));
 
