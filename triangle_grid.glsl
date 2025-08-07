@@ -32,9 +32,10 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
     // up and down pointing tris
     bool upsidedown = (t.x + t.y + t.z) % 2  != 0;
 
-    if (upsidedown)
+    vec3 B = vec3(0.0);
+    if (!upsidedown)
     {
-        return vec3(0.0);
+        //return B;
     }
 
     f.x = upsidedown ? 1.0 - f.x : f.x;
@@ -46,22 +47,53 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
     int orientation_x = (100 + t.x) % 3;
     int orientation_y = (100 + t.y) % 3;
 
-    if (orientation_x == 1)
+    if (!upsidedown)
     {
-        f = f.zxy;
-    }
-    else if (orientation_x == 2)
-    {
-        f = f.yzx;
-    }
+        if (orientation_x == 1)
+        {
+            f = f.zxy;
+        }
+        else if (orientation_x == 2)
+        {
+            f = f.yzx;
+        }
 
-    if (orientation_y == 1)
-    {
-        f = f.yzx;
+        if (orientation_y == 1)
+        {
+            f = f.yzx;
+        }
+        else if (orientation_y == 2)
+        {
+            f = f.zxy;
+        }
     }
-    else if (orientation_y == 2)
+    else
     {
-        f = f.zxy;
+        if (orientation_x == 0)
+        {
+            f = f.yxz;
+        }
+        if (orientation_x == 1)
+        {
+            f = f.zyx;
+        }
+        else if (orientation_x == 2)
+        {
+            f = f.xzy;
+        }
+
+        if (orientation_y == 0)
+        {
+            f = f.xyz;
+        }
+        if (orientation_y == 1)
+        {
+            f = f.yzx;
+        }
+        else if (orientation_y == 2)
+        {
+            f = f.zxy;
+        }
     }
     
     return f;
