@@ -32,12 +32,6 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
     // up and down pointing tris
     bool upsidedown = (t.x + t.y + t.z) % 2  != 0;
 
-    vec3 B = vec3(0.0);
-    if (!upsidedown)
-    {
-        //return B;
-    }
-
     f.x = upsidedown ? 1.0 - f.x : f.x;
     f.y = upsidedown ? 1.0 - f.y : f.y;
     f.z = upsidedown ? f.z : 1.0 - f.z;
@@ -47,6 +41,7 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
     int orientation_x = (100 + t.x) % 3;
     int orientation_y = (100 + t.y) % 3;
 
+    // This is about as annoying as it can be! Why?
     if (!upsidedown)
     {
         if (orientation_x == 1)
@@ -73,7 +68,7 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
         {
             f = f.yxz;
         }
-        if (orientation_x == 1)
+        else if (orientation_x == 1)
         {
             f = f.zyx;
         }
@@ -82,10 +77,6 @@ vec3 barycentric_hex(vec3 uv_rhom, ivec3 t)
             f = f.xzy;
         }
 
-        if (orientation_y == 0)
-        {
-            f = f.xyz;
-        }
         if (orientation_y == 1)
         {
             f = f.yzx;
@@ -126,7 +117,7 @@ vec3 rhombus_coords(vec2 screen_coord)
     uv = 2.0 * uv  - 1.0;
     uv.x *= iResolution.x / iResolution.y;
 
-    uv *= 3.0;
+    uv *= 6.0;
 
     float x_scale = 1.0 / (2.0 * IRT3);
     float x_offset  = 0.5 * uv.y;
@@ -138,14 +129,17 @@ vec3 rhombus_coords(vec2 screen_coord)
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
     vec3 uv_rhom = rhombus_coords(fragCoord);
+    vec3 mouse_rhom = rhombus_coords(iMouse.xy);
 
     // work out triangle tile int coord
     ivec3 t = tile_coord(uv_rhom);
+    ivec3 t_mouse = tile_coord(mouse_rhom);
     // work out barycentric coord
 
     
     //vec3 b = barycentric(uv_rhom, upsidedown);
     vec3 b = barycentric_hex(uv_rhom, t);
+    vec3 b_mouse = barycentric_hex(mouse_rhom, t_mouse);
 
     // draw something meaningful, e.g. a hue triangle
     vec3 hue = b;
