@@ -14,7 +14,9 @@ const float RT2_2 = 0.7071067812;
 
 #define param_extrude 16.5
 #define param_roundness 0.1
-#define param_material_speed 0.2
+#define param_material_speed 0.3
+#define param_material_scale 12.0
+#define param_rotation_speed 0.2
 
 float sdCircle(in vec2 p, in float r)
 {
@@ -439,51 +441,41 @@ vec3 get_fake_cube_cols(ivec3 t)
 
     if (bright)
     {
-        return vec3(1.0);
+        return vec3(0.0);
     }
     else if (mid)
     {
         return
          vec3(0.5);
     }
-    return vec3(0.0);
+    return vec3(0.2);
 }
 
 vec3 scene_material(vec2 fragCoord)
 {
-    vec2 animated_point = vec2(32.0 + 200.0 * sin(iTime * param_material_speed / 13.0), 12.0  + 150.0 * sin(iTime * param_material_speed / 15.123));
-    vec2 animated_point2 = vec2(53.0 + 120.0 * sin(iTime * param_material_speed / 9.0), 37.0  + 180.0 * sin(iTime * param_material_speed / 16.123));
-    vec2 animated_point3 = vec2(12.0 + 100.0 * sin(iTime * param_material_speed / 11.0), 53.0  + 120.0 * sin(iTime * param_material_speed / 17.123));
+    vec2 animated_point = vec2(2.0 + 202.0 * sin(iTime * param_material_speed / 13.0), 12.0  + 150.0 * sin(iTime * param_material_speed / 15.123));
 
     vec3 uv_rhom = rhombus_coords(fragCoord);
     vec3 mouse_rhom = rhombus_coords(iMouse.xy);
     vec3 anim_rhom = rhombus_coords(animated_point);
-    vec3 anim_rhom2 = rhombus_coords(animated_point2);
-    vec3 anim_rhom3 = rhombus_coords(animated_point3);
 
     // get triangle tile int coord
     ivec3 t = tile_coord(uv_rhom);
     ivec3 t_mouse = tile_coord(mouse_rhom);
-    ivec3 t_anim = tile_coord(anim_rhom);
-    ivec3 t_anim2 = tile_coord(anim_rhom2);
-    ivec3 t_anim3 = tile_coord(anim_rhom3);
 
     // get barycentric coords    
     vec3 b = barycentric_hex(uv_rhom, t);
-    vec3 b_mouse = barycentric_hex(mouse_rhom, t_mouse);
-    vec3 b_anim = barycentric_hex(anim_rhom, t_mouse);
-    vec3 b_anim2 = barycentric_hex(anim_rhom2, t_anim2);
-    vec3 b_anim3 = barycentric_hex(anim_rhom3, t_anim3);
+    vec3 b_anim = barycentric_hex(anim_rhom, t);
 
     vec3 fake_cube = get_fake_cube_cols(t);
 
-    float d1 = triSdfCool3(b, b_anim, 0.3333 * 0.5);
-    float d2 = triSdfCool(b, b_anim2, 0.3333 * 0.4);
-    float d3 = triSdfCool(b, b_anim3, 0.01);
+    float d1 = triSdfCool3(b, b_anim, 0.3333 * 0.1);
 
-    vec3 col = mix(fake_cube, vec3(0.0, 0.2, 0.2), 1.0 - smoothstep(0.0, 0.08, d2));
-    col = mix(vec3(0.0, 5.0, 5.9), col, smoothstep(0.0, 0.02, d1));
-    return mix(vec3(0.3, 0.3, 0.4), col, smoothstep(0.0, 0.08, d3));
+    vec3 col = vec3(0.0, 0.1, 0.2);
+    // super saturated cyan with glow
+    col = mix(vec3(3.0, 5.0, 3.9), col, smoothstep(0.0, 0.01, d1));
+    return mix(vec3(0.0, 3.0, 4.0), col, clamp(smoothstep(0.0, 0.3, d1) + 0.8, 0.1, 1.0));
+
 }
 
 /////////////////////
@@ -493,12 +485,12 @@ Object scene(vec3 p) {
   Object o;
 
   float rear_plane = p.z;
-  vec3 pr = rotateY(p.xzy - vec3(0.0, param_extrude * 0.5, 0.0), iTime / 2.0).xzy + vec3(0.0, 0.0, param_extrude * 0.5); // spin around y axis by -90 degrees
+  vec3 pr = rotateY(p.xzy - vec3(0.0, param_extrude * 0.5, 0.0), iTime * param_rotation_speed ).xzy + vec3(0.0, 0.0, param_extrude * 0.5); // spin around y axis by -90 degrees
  float logo = opExtrusion(pr, param_extrude) - param_roundness;
   o.distance = logo; // smoothmin(logo, rear_plane, param_roundness);
 
   // get the color from a 2D scene
-  o.color = scene_material(rot45CW(p.xx) * 10.0);
+  o.color = scene_material(rot45CW(p.xy) * param_material_scale);
 
   return o; 
 }
@@ -590,7 +582,8 @@ void main() {
 
   vec3 p = ro + rd * d;
 
-  vec3 color = vec3(0.0);//scene_material(gl_FragCoord.xy / 5.0) * uv.y;
+  vec3 color = vec3(0.0);
+  //color  = scene_material(gl_FragCoord.xy / 5.0) * (1.0 + 2.0 * uv.y);
   if(d<MAX_DIST) {
     color = c;
     vec3 normal = getNormal(p);
@@ -601,7 +594,7 @@ void main() {
     float shadowsSpecular = softShadows(p, lightDirectionSpecular, 0.1, 5.0, 8.0);
 
     vec3 specularCol = vec3(1.0, 1.0, 1.0) * specular;
-    color -= diffuse + 0.5 * specularCol;
+    color -= 0.8 * diffuse + 0.8 * specularCol;
   }
 
   gl_FragColor = vec4(color, 1.0);
