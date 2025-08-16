@@ -11,9 +11,9 @@ precision highp float;
 // TODO sync the pulsation of the wobble to the flash of the fills
 
 #define param_inv_scale 2.0 // The radial width of the 1/x scale
-#define param_rad_scale 0.66 // the radial repetition of the logo
-#define param_ang_scale 1.0 // the angular repetition of the logo
-#define param_outline_width 0.025 // outline of the logo
+#define param_rad_scale 0.33 // the radial repetition of the logo
+#define param_ang_scale 2.0 // the angular repetition of the logo
+#define param_outline_width 0.04 // outline of the logo
 #define param_fill_mix 0.5 // toto wire up to what is now softsquare
 
 #define MAX_STEPS 200
@@ -219,16 +219,19 @@ float spiral(vec2 uv, vec2 scale)
     float f_rad = fract(spiral_size + iTime * param_logo_expansion_speed);
 
     // scale so the logo fits
-    f_ang = f_ang * 14.0 - 7.0; //12.0 - 5.0;
-    f_rad = f_rad * 4.0 - 2.0;
+    float width_scale = 14.0 + 2.0 * param_outline_width;
+    f_ang = f_ang * width_scale - width_scale * 0.5;
+    float height_scale = 4.0 + 2.0 * param_outline_width;
+    f_rad = f_rad * height_scale - height_scale * 0.5;
 
-    float flash = 1.8 * softsquare(fract(iTime * 0.2), 0.3, 0.2);
+    float flash = 1.0 * softsquare(fract(iTime * 0.2), 0.3, 0.2);
 
     float logo_d = cm_logo(vec2(f_ang, f_rad));
 
-    float outline = smoothstep(0.0, 0.01 * r, abs(logo_d) - param_outline_width);
+    float blur = param_outline_width * sqrt(r);
+    float outline = smoothstep(0.0, blur, abs(logo_d - param_outline_width));
 
-    float filled =  smoothstep(0.0, 0.01 * r, logo_d + param_outline_width);
+    float filled =  smoothstep(0.0, blur, logo_d - param_outline_width);
 
     return mix(outline, filled, flash);
 }
@@ -345,7 +348,6 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     vec3 normal = getNormal(p);
 
     float diffuse = max(dot(normal, lightDirectionDiffuse), 0.0);
-// calculate specular reflections using half angle
     float specular = pow(max(dot(normal, lightDirectionSpecular), 0.0), 22.0);
 
     vec3 specularCol = vec3(0.5, 1.0, 1.0) * specular;
