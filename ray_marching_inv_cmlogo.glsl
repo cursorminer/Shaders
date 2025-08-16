@@ -1,15 +1,15 @@
 precision highp float;
 
-#define param_wobble_amount_x 0.1 // how much the pole wobbles
-#define param_wobble_amount_y 1.2 // how much the pole wobbles
-#define param_wobble_speed_x 0.5 // how fast the pole wobbles
+#define param_wobble_amount_x 0.7 // how much the pole wobbles
+#define param_wobble_amount_y 0.7 // how much the pole wobbles
+#define param_wobble_speed_x 4.0 // how fast the pole wobbles
 #define param_wobble_speed_y 2.0 // how fast the pole wobbles
 
-// TODO sync the pulsation of the wobble to the flash of the fill
+// TODO sync the pulsation of the wobble to the flash of the fills
 
 #define param_inv_scale 2.0 // The radial width of the 1/x scale
-#define param_rad_scale 0.2 // the radial repetition of the logo
-#define param_ang_scale 6.0 // the angular repetition of the logo
+#define param_rad_scale 0.66 // the radial repetition of the logo
+#define param_ang_scale 1.0 // the angular repetition of the logo
 #define param_outline_width 0.025 // outline of the logo
 #define param_fill_mix 0.5 // toto wire up to what is now softsquare
 
