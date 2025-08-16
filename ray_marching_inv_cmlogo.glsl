@@ -1,9 +1,12 @@
 precision highp float;
 
-#define param_wobble_amount_x 0.7 // how much the pole wobbles
-#define param_wobble_amount_y 0.7 // how much the pole wobbles
+#define param_wobble_amount_x 0.8 // how much the pole wobbles
+#define param_wobble_amount_y 0.8 // how much the pole wobbles
 #define param_wobble_speed_x 4.0 // how fast the pole wobbles
 #define param_wobble_speed_y 2.0 // how fast the pole wobbles
+
+#define param_logo_rotation_speed 0.2 // how fast the logo rotates
+#define param_logo_expansion_speed 0.7 // how fast the logo expands down the tube
 
 // TODO sync the pulsation of the wobble to the flash of the fills
 
@@ -208,12 +211,12 @@ float softsquare(in float phase, in float smoothness, in float pw)
 float spiral(vec2 uv, vec2 scale)
 {
     float angle = atan(uv.x,uv.y);
-    float f_ang = fract(scale.y * angle / TAU - iTime / 2.0);
+    float f_ang = fract(scale.y * angle / TAU - iTime * param_logo_rotation_speed);
     float sq_ang = softsquare(f_ang, 0.1, 0.5);
 
     float r = length(uv);
     float spiral_size = 1.0 / (r * scale.x);
-    float f_rad = fract(spiral_size + iTime * 0.5);
+    float f_rad = fract(spiral_size + iTime * param_logo_expansion_speed);
 
     // scale so the logo fits
     f_ang = f_ang * 14.0 - 7.0; //12.0 - 5.0;
