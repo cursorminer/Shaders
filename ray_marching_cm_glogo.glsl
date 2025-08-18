@@ -4,11 +4,6 @@ precision highp float;
 #define MAX_DIST 1000.0
 #define SURFACE_DIST 0.001
 
-#define RED vec3(1.0, 0.0, 0.0)
-#define BLUE vec3(0.0, 0.0, 1.0)
-#define YELLOW vec3(1.0, 1.0, 0.0)
-#define WHITE vec3(1.0, 1.0, 1.0)
-
 const float RT2 = 1.4142135624;
 const float RT2_2 = 0.7071067812;
 
@@ -18,28 +13,31 @@ const float RT2_2 = 0.7071067812;
 #define param_material_scale 12.0
 #define param_rotation_speed 0.2
 
+// Logo
 float sdCircle(in vec2 p, in float r)
 {
     return length(p) - r;
 }
 
+// Logo
 float sdBox( in vec2 p, in vec2 b )
 {
     vec2 d = abs(p)-b;
     return length(max(d,0.0)) + min(max(d.x,d.y),0.0);
 }
 
+// Logo
 vec2 rot45ACW(vec2 uv)
 {
     return vec2(uv.x + uv.y, uv.x - uv.y) * RT2_2;
 }
-
+ // Logo
 vec2 rot45CW(vec2 uv)
 {
     return vec2(-uv.x + uv.y, uv.x + uv.y) * RT2_2;
 }
 
-
+// Logo
 float left_square(vec2 uv, float size)
 {
     // sdf for rhombus
@@ -47,23 +45,7 @@ float left_square(vec2 uv, float size)
     return sdBox(uv, vec2(size) * RT2_2);
 }
 
-vec4 colormap(float distance)
-{
-    float sign = distance < 0.0 ? 0.0 : 1.0;
-    float d = fract(distance * 1.0);
-    float red = sign * d;
-    float blue = (1.0 - sign) * d;
-    float green = abs(distance) < 0.02 ? 1.0 : 0.0;
-    return vec4(red, green, blue, 1.0);
-}
-
-float sdSegment( in vec2 p, in vec2 a, in vec2 b )
-{
-    vec2 pa = p-a, ba = b-a;
-    float h = clamp( dot(pa,ba)/dot(ba,ba), 0.0, 1.0 );
-    return length( pa - ba*h );
-}
-
+// Logo
 // segment from 0,0 to h,h
 float sdDiagonalSegment(in vec2 p, in float h)
 {
@@ -71,6 +53,7 @@ float sdDiagonalSegment(in vec2 p, in float h)
     return length(p - alpha * vec2(h, h));
 }
 
+// Logo
 //  0,0
 //   ______
 //   |    /
@@ -101,12 +84,12 @@ float tri(vec2 p, float h)
 
     return 1000.0;
 }
-
+// Logo 
 float subtract(in float a, in float b)
 {
     return max(a, -b);
 }
-
+// Logo 
 float trap(in vec2 p, in float h)
 {
     float d_big = tri(p, h);
@@ -114,7 +97,7 @@ float trap(in vec2 p, in float h)
     // hmmm, might cause artefacts
     return subtract(d_big, d_small);
 }
-
+// Logo 
 // Triangle pointing right
 float right_tri(in vec2 p, in float h)
 {
@@ -123,14 +106,14 @@ float right_tri(in vec2 p, in float h)
     float h_long = h * RT2;
     return tri(p, h_long);
 }
-
+// Logo 
 float top_tri(in vec2 p, in float h)
 {
     p = rot45ACW(p);
     float h_long = h / RT2;
     return tri(p, h_long);
 }
-
+// Logo 
 float sdParallelogram( in vec2 p, float wi, float he, float sk )
 {
     vec2 e = vec2(sk,he);
@@ -143,12 +126,12 @@ float sdParallelogram( in vec2 p, float wi, float he, float sk )
     d = min( d, vec2(dot(v,v), wi*he-abs(s)));
     return sqrt(d.x)*sign(-d.y);
 }
-
+// Logo 
 float end_leg(in vec2 p, in float h)
 {
     return sdParallelogram(p, 0.5, 1.0, -1.0);
 }
-
+// Logo 
 float cm_logo(in vec2 uv)
 {
 

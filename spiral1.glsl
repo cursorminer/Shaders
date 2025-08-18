@@ -8,7 +8,7 @@ float softsquare(in float phase, in float smoothness)
     return 2.0 * (s1 - s2) - 1.0;
 }
 
-float spiral(vec2 uv, vec2 scale, float res)
+float spiral(vec2 uv, vec2 scale)
 {
     float angle = atan(uv.x,uv.y);
     float f_ang = fract(scale.y * angle / TAU + iTime);
@@ -28,7 +28,7 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     uv -= 0.5;
     uv.x *= iResolution.x / iResolution.y;
 
-    vec3 col = mix(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0),spiral(uv, vec2(8.0, 16.0), iResolution.y));
+    vec3 col = mix(vec3(0.0, 0.0, 1.0), vec3(1.0, 0.0, 0.0),spiral(uv, vec2(8.0, 16.0)));
 
     fragColor = vec4(col,1.0);
 }

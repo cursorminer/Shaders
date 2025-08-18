@@ -2,7 +2,7 @@ precision highp float;
 
 #define param_wobble_amount_x 0.8 // how much the pole wobbles
 #define param_wobble_amount_y 0.8 // how much the pole wobbles
-#define param_wobble_speed_x 4.0 // how fast the pole wobbles
+#define param_wobble_speed_x 1.0 // how fast the pole wobbles
 #define param_wobble_speed_y 2.0 // how fast the pole wobbles
 
 #define param_logo_rotation_speed 0.2 // how fast the logo rotates
@@ -208,27 +208,36 @@ float softsquare(in float phase, in float smoothness, in float pw)
     return s1 - s2;
 }
 
-float spiral(vec2 uv, vec2 scale)
+vec2 polar_coords(vec2 uv)
 {
-    float angle = atan(uv.x,uv.y);
-    float f_ang = fract(scale.y * angle / TAU - iTime * param_logo_rotation_speed);
-    float sq_ang = softsquare(f_ang, 0.1, 0.5);
+  return vec2(atan(uv.x, uv.y), length(uv));
+}
 
-    float r = length(uv);
-    float spiral_size = 1.0 / (r * scale.x);
-    float f_rad = fract(spiral_size + iTime * param_logo_expansion_speed);
+vec2 polar_tiles(vec2 ar, vec2 scale, float is_top)
+{
+    float f_ang = fract(scale.y * ar.x / TAU - iTime * param_logo_rotation_speed);
 
+    float spiral_size = 1.0 / (ar.y * scale.x);
+    float f_rad = fract(spiral_size + is_top * iTime * param_logo_expansion_speed);
+    return vec2(f_ang, f_rad);
+}
+
+float spiral(vec2 uv, vec2 scale, float is_top)
+{
+    vec2 ar = polar_coords(uv);
+    vec2 pol_tile = polar_tiles(ar, scale, is_top);
     // scale so the logo fits
     float width_scale = 14.0 + 2.0 * param_outline_width;
-    f_ang = f_ang * width_scale - width_scale * 0.5;
+    pol_tile.x = pol_tile.x * width_scale - width_scale * 0.5;
     float height_scale = 4.0 + 2.0 * param_outline_width;
-    f_rad = f_rad * height_scale - height_scale * 0.5;
+    pol_tile.y = pol_tile.y * height_scale - height_scale * 0.5;
 
-    float flash = 1.0 * softsquare(fract(iTime * 0.2), 0.3, 0.2);
+    float flash = softsquare(fract(iTime * 0.2), 0.3, 0.2);
 
-    float logo_d = cm_logo(vec2(f_ang, f_rad));
+    float logo_d = cm_logo(vec2(pol_tile.x, pol_tile.y));
 
-    float blur = param_outline_width * sqrt(r);
+    float r = length(uv); // redundant as also calced in polar_tiles
+    float blur = 0.04 + param_outline_width * r;
     float outline = smoothstep(0.0, blur, abs(logo_d - param_outline_width));
 
     float filled =  smoothstep(0.0, blur, logo_d - param_outline_width);
@@ -242,6 +251,26 @@ struct Object
   vec3 color;
 };
 
+vec2 bumps_random(vec2 uv)
+{
+  // create some random bumps
+  float t = iTime * 0.5;
+  float noise = 2.0 * sin(uv.x * 10.0 + t) * 0.1 + cos(uv.y * 10.0 + t) * 0.1;
+  return uv + vec2(noise);
+}
+
+vec2 bumps_vanes(vec2 uv)
+{
+  // create some random bumps
+  float angle = atan(uv.y, uv.x);
+  float radius = length(uv);
+
+  float n_bumps = 6.0;
+   radius = radius * 1.0 +  0.05 * sin(angle * n_bumps + iTime * 0.5);
+  return vec2(cos(angle) * radius, sin(angle) * radius);
+}
+
+
 /////////////////////
 ////    SCENE   /////
 /////////////////////
@@ -249,16 +278,25 @@ Object scene(vec3 p) {
   Object o;
 
   p.z = -p.z; // hide the "seam" for non integer angular tiling
+  // bumps
+  //p.xz = bumps_random(p.xz);
+
 
   // wobble the x and z coordinates with y
   p.x += sin(iTime * param_wobble_speed_x + p.y * 2.0) * param_wobble_amount_x;
   p.z += cos(iTime * param_wobble_speed_y + p.y * 2.0) * param_wobble_amount_y;
 
+  // mirror the scene vertically around y = alot
+  float mirror_pos = 12.3; // TODO make this a multiple of the height of the logo somehow.
+  float is_top = sign(-p.y + mirror_pos);
+  p.y = -abs(-p.y + mirror_pos) + mirror_pos;
   o.distance = invSdf3D(p, param_inv_scale);
 
   vec2 spi_scale = vec2(param_rad_scale, param_ang_scale);
 
-  o.color = mix(color1, color2, spiral(p.xz, spi_scale));
+  float pattern = spiral(p.xz, spi_scale, is_top);
+  o.color = mix(color1, color2, pattern);
+
   return o; 
 }
 
@@ -329,6 +367,7 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
   vec3 lightDirectionDiffuse = normalize(vec3(-5.3, 3.0, -5.0));
   vec3 lightDirectionSpecular = lightDirectionDiffuse;
+  vec3 lightDirectionGlow = normalize(vec3(0.0, -1.0, 0.0));
 
   vec3 ro = vec3(0.0, 3.0, -12.0);
   vec3 rd = normalize(vec3(uv, 1.0));
@@ -347,13 +386,13 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
   if(d<MAX_DIST) {
     vec3 normal = getNormal(p);
 
-    float diffuse = max(dot(normal, lightDirectionDiffuse), 0.0);
+    float diffuse = 0.5 * dot(normal, lightDirectionDiffuse) + 0.5;
     float specular = pow(max(dot(normal, lightDirectionSpecular), 0.0), 22.0);
 
     vec3 specularCol = vec3(0.5, 1.0, 1.0) * specular;
     color = c * diffuse + specularCol;
 
-    float fog = exp(-0.05 * d);
+    float fog = exp(-0.1 * d);
     color = mix(vec3(0.0),color, fog);
 
     // saturate
