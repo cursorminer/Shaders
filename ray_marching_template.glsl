@@ -51,29 +51,12 @@ float mirror_repeat(float x, float m1, float m2)
 
 float scene(vec3 p0) {
     float d = MAX_DIST;
-    float posvar = 0.2 * sin(p0.x * 0.1) + 0.2 * sin(p0.y * 0.02);
-    float end_plane = p0.z + 10.0;
-    for (int i = 0; i < 4; i++)
-    {
-    posvar *= p0.x * 0.01;
-    p0.y = mirror_repeat(p0.y, -0.5, 1.3);
-    p0.x = mirror_repeat(p0.x, -0.6 - posvar, 0.9);
 
-    p0 = mirror_plane(p0, vec3(1.0, 0.0, 0.0), 0.0); // mirror around x plane (LR)
-    
-    // make the radius depend on y
-    p0.x += sin(iTime * x_speed) * 0.2;
-    p0.z += cos(iTime * z_speed) * 0.1;
-    p0.y += sin(iTime * 0.008) * 0.3;
-    p0 -= vec3(0.0, 0.2, -5.0);
-
-    mat3 rot = rotationMatrix(iTime / 9.0, normalize(vec3(3.0, 1.0, 0.2)));
-    p0 = rot * p0;
-
-     end_plane = p0.z + 1.0;
-    }
-
-  return min(d, min(end_plane, sdRoundBox(p0, vec3(0.4, 0.9, 0.6), 0.06)));
+    // rotate the scene
+    p0 *= rotationMatrix(iTime * x_speed, vec3(0.0, 1.0, 0.0));
+    p0 *= rotationMatrix(iTime * z_speed, vec3(0.0, 0.0, 1.0));
+   d = sdBox(p0, vec3(2.0)) - 0.02;
+    return d;
 }
 
 float raymarch(vec3 ro, vec3 rd) {
@@ -119,39 +102,26 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 lightPosition1 =
-      vec3(10.0, 6.0, -10.0);
-    vec3 lightPosition2 =
-      vec3(-10.0, -6.0, 10.0);
-
-  vec3 ro = vec3(0.0, 0.0, -9.0);
+  vec3 ro = vec3(0.0, 0.0, 9.0);
   vec3 rd = normalize(vec3(uv, -1.0));
-
-  // rotate the eye vector upwards 45 degrees
-    float angle = radians(-75.0);    
-    mat3 rotation = rotationMatrix(angle, vec3(1.0, 0.0, 0.0));
-    rd = rotation * rd;
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
 
-  vec3 color = vec3(0.0);
+  vec3 color = vec3(0.01);
 
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
-    vec3 lightDirection1 = normalize(lightPosition1 - p);
-    vec3 lightDirection2 = normalize(lightPosition2 - p);
+    vec3 lightDirection1 = normalize(vec3(1.0, 1.8, 0.5));
 
-    float diffuse1 = max(dot(normal, lightDirection1), 0.0) + 0.05;
-    float diffuse2 = max(dot(normal, lightDirection2), 0.0) + 0.05;
-    float shadows1 = softShadows(p, lightDirection1, 0.1, 5.0, 8.0);
-    float shadows2 = softShadows(p, lightDirection2, 0.1, 5.0, 8.0);
+    float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
+    float diffuseMax = max(0.0, dot(normal, lightDirection1));
+    float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
 
-vec3 lightColor1 = vec3(0.0, 1.0, 1.0);
-    vec3 lightColor2 = vec3(0.2, 0.0, 0.0);
+    vec3 lightColor1 = vec3(1.0, 1.0, 1.0);
 
-    color = lightColor1 * (diffuse1 * shadows1);
+    color = lightColor1 * diffuseMix;
   }
-
+  color = sqrt(color);
   fragColor = vec4(color, 1.0);
 }
