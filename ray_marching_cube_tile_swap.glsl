@@ -151,6 +151,22 @@ ObjData scene(vec3 p0) {
   return ObjData(d, oid);
 }
 
+// cheap ambient occlusion, mainly for where the rhombuses meet
+float calcAO( in vec3 pos, in vec3 nor )
+{
+    float occ = 0.0;
+    float sca = 1.0;
+    for( int i=0; i<5; i++ )
+    {
+        float a = float(i) / 5.0;
+        vec3 dir = normalize(vec3(0.0, 1.0, 0.0) + vec3(sin(a * 6.283185), cos(a * 6.283185), 0.0));
+        float d = scene(pos + dir * 0.1).d;
+        occ += max(0.0, dot(nor, dir)) * d;
+        sca *= 0.95;
+    }
+    return occ;
+}
+
 ObjData raymarch(vec3 ro, vec3 rd) {
   float dO = 0.0;
   ObjData scene_result = ObjData(MAX_DIST, -1);
@@ -219,6 +235,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 objColor = getObjColor(raymarchData.id);
 
     color = objColor * colorForNormal(normal);
+
+    // add some ambient occlusion
+    float ao = calcAO(p, normal);
+    color = vec3(ao);
   }
 
   fragColor = vec4(color, 1.0);
