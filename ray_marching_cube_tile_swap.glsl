@@ -6,6 +6,11 @@
 #define PI 3.14159265359
 #define STOP_TIME 2.0
 
+// calculate the positions of the corners of the cube, and work out what the quads are for the faces
+// as seen from the camera in uv space
+
+// The calculate the colors of each quad, use the lighting function
+
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
 }
@@ -20,17 +25,6 @@ float sdRoundBox( vec3 p, vec3 b, float r )
 {
   vec3 q = abs(p) - b + r;
   return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0) - r;
-}
-
-float smoothmin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
-
-// mirror around a plane
-vec3 mirror_plane(vec3 p, vec3 normal, float d) {
-  float dist = dot(p, normal) + d;// distance from the point to the plane
-  return p - abs(2.0 * dist * normal);
 }
 
 mat3 rotationMatrix(float angle, vec3 axis) {
@@ -114,17 +108,15 @@ vec3 getNormal(vec3 p) {
   return normalize(n);
 }
 
-float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
-  float resultingShadowColor = 1.0;
-  float t = mint;
-  for (int i = 0; i < 50 && t < maxt; i++) {
-    float h = scene(ro + rd * t);
-    if (h < 0.001)
-      return 0.0;
-    resultingShadowColor = min(resultingShadowColor, k * h / t);
-    t += h;
-  }
-  return resultingShadowColor;
+vec3 colorForNormal(vec3 normal) {
+  vec3 lightDirection1 = normalize(vec3(1.0, 1.8, 0.5));
+
+  float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
+  float diffuseMax = max(0.0, dot(normal, lightDirection1));
+  float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
+
+  // assume white light
+  return diffuseMix * vec3(1.0);
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -143,15 +135,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
-    vec3 lightDirection1 = normalize(vec3(1.0, 1.8, 0.5));
-
-    float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
-    float diffuseMax = max(0.0, dot(normal, lightDirection1));
-    float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
-
-    vec3 lightColor1 = vec3(1.0, 1.0, 1.0);
-
-    color = lightColor1 * diffuseMix;
+    color = colorForNormal(normal);
   }
   color = sqrt(color);
   fragColor = vec4(color, 1.0);
