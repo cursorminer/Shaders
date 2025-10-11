@@ -45,26 +45,36 @@ float mirror_repeat(float x, float m1, float m2)
   return min(ph, 1.0 - ph) * 2.0 * (m2 - m1);
 }
 
+struct AlternatingTime
+{
+    float timeA;
+    float timeB;
+    bool which;
+};
+
 // halt every STOP_TIME seconds for STOP_TIME seconds
-float time_with_pauses(float ts)
+AlternatingTime alternating_time(float ts)
 {
     float time_cycle = floor(ts / STOP_TIME);
     int time_cycle_int = int(floor(time_cycle));
     int half_cycle = time_cycle_int / 2;
     float steps_subtract = STOP_TIME * float(half_cycle);
     float steps = STOP_TIME * float(half_cycle + 1);
-    return time_cycle_int % 2 == 1 ? steps : ts - steps_subtract;
+    bool flip = (time_cycle_int % 2 == 1);
+    float timeA = flip ? steps : ts - steps_subtract;
+    float timeB = flip ? ts - float(steps_subtract) - STOP_TIME : float(steps - STOP_TIME);
 
-    // if (!flip)
-    //     return time_cycle_int % 2 == 1 ? Float64(steps) : ts - Float64(steps_subtract);
-    // else
-    //     return time_cycle_int % 2 == 0 ? Float64(steps - STOP_TIME) : ts - Float64(steps_subtract) - STOP_TIME;
-    // end
+    return AlternatingTime(timeA, timeB, flip);
 }
 
 float scene(vec3 p0) {
-    float d = MAX_DIST;
+  float d = MAX_DIST;
+  AlternatingTime at = alternating_time(iTime);
+  float cube_time = at.timeA;
+  float rhom_time = at.timeB;
 
+  if (!at.which)
+  {
     // rotate so 1,1,1 corner is at top pointing away from us
     // i.e. the vector -1,1,-1 points toward us
     // this needs 45 dgree aroundx axis and 45 around y axis
@@ -73,14 +83,13 @@ float scene(vec3 p0) {
     p0 = rotationMatrix(-angle_45, normalize(vec3(0.0, 1.0, 0.0))) * p0;
 
     // rotate around 1,1,1 corner over time
-    float effective_time = time_with_pauses(iTime);
-
-    float angle = effective_time * PI * STOP_TIME / 6.0;
+    float angle = cube_time * PI * STOP_TIME / 6.0;
     
     p0 = rotationMatrix(angle, normalize(vec3(1.0, 1.0, 1.0))) * p0;
     
     d = sdBox(p0, vec3(0.25)) - 0.002;
-    return d;
+  }
+  return d;
 }
 
 float raymarch(vec3 ro, vec3 rd) {
