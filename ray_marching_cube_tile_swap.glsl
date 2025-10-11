@@ -85,7 +85,7 @@ float scene(vec3 p0) {
     
     p0 = rotationMatrix(angle, normalize(vec3(1.0, 1.0, 1.0))) * p0;
     
-    d = sdBox(p0, vec3(2.0)) - 0.02;
+    d = sdBox(p0, vec3(0.25)) - 0.002;
     return d;
 }
 
@@ -132,9 +132,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.0, 0.0, 9.0);
-  // we are loooking toward the origin, in positive z direction
-  vec3 rd = normalize(vec3(uv, -1.0));
+  // we are loooking toward the origin, in negative z direction
+  vec3 ro = vec3(uv, 1.0);
+  vec3 rd = normalize(vec3(0.0, 0.0, -1.0));
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
