@@ -4,7 +4,9 @@
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.0001
 #define PI 3.14159265359
-#define STOP_TIME 2.0
+#define STOP_TIME 4.0
+#define CUBE_SIZE 0.25
+#define INV_RT2 0.70710678118
 
 // calculate the positions of the corners of the cube, and work out what the quads are for the faces
 // as seen from the camera in uv space
@@ -19,12 +21,6 @@ float sdBox( vec3 p, vec3 b )
 {
   vec3 q = abs(p) - b;
   return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
-}
-
-float sdRoundBox( vec3 p, vec3 b, float r )
-{
-  vec3 q = abs(p) - b + r;
-  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0) - r;
 }
 
 mat3 rotationMatrix(float angle, vec3 axis) {
@@ -64,7 +60,67 @@ AlternatingTime alternating_time(float ts)
     float timeA = flip ? steps : ts - steps_subtract;
     float timeB = flip ? ts - float(steps_subtract) - STOP_TIME : float(steps - STOP_TIME);
 
-    return AlternatingTime(timeA, timeB, flip);
+    return AlternatingTime(timeA, timeB, !flip);
+}
+
+float scene_cube(vec3 p0, float time) {
+  // rotate so 1,1,1 corner is at top pointing away from us
+  // i.e. the vector -1,1,-1 points toward us
+  float angle_45 = PI / 4.0;
+  // this needs  x axis 
+  p0 = rotationMatrix(PI / 5.0, normalize( vec3(1.0, 0.0, 0.0))) * p0;
+  // this needs 45 dgree around y axis 
+  p0 = rotationMatrix(-angle_45, normalize(vec3(0.0, 1.0, 0.0))) * p0;
+
+  // rotate around 1,1,1 corner over time rotate 
+  float angle = time * PI * 0.66666 / STOP_TIME;
+  
+  p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0;
+  
+  return sdBox(p0, vec3(CUBE_SIZE)) - 0.002;
+}
+
+// IQ stuff
+float ndot(vec2 a, vec2 b ) { return a.x*b.x - a.y*b.y; }
+float sdRhombus( in vec2 p, in vec2 b ) 
+{
+    p = abs(p);
+    float h = clamp( ndot(b-2.0*p,b)/dot(b,b), -1.0, 1.0 );
+    float d = length( p-0.5*b*vec2(1.0-h,1.0+h) );
+    return d * sign( p.x*b.y + p.y*b.x - b.x*b.y );
+}
+
+
+float rhomExtrusion( in vec3 p, in vec2 size, in float h)
+{
+    float d = sdRhombus(p.xy , size);
+    vec2 w = vec2( d, abs(p.z) - h );
+    return min(max(w.x,w.y),0.0) + length(max(w,0.0));
+}
+
+float scene_rhom(vec3 p, float time) {
+  // this scene contains three rhombuses, that replace the faces of the cube
+  // but they are flat
+
+  // triplicate the xy coordinates around 0,0
+  float theta = atan(p.y, p.x);
+  float rep_angle = mod(theta, PI / 3.0);
+  float r = length(p.xy);
+  p.x = cos(rep_angle) * r;
+  p.y = sin(rep_angle) * r;
+
+  vec2 rhom_size = vec2(CUBE_SIZE * INV_RT2 * 2.0, CUBE_SIZE * INV_RT2);
+  // top rhombus
+  vec3 p0 = p;
+  p0.y -= INV_RT2 * CUBE_SIZE;
+  // rotate top one around x axis
+  float angle = time * PI / STOP_TIME;
+  p0 = rotationMatrix(angle, normalize(vec3(1.0, 0.0, 0.0))) * p0;
+  
+  vec3 center = vec3(0.0, 0.0, 0.0);
+  float r0 = rhomExtrusion(p0 - center, rhom_size, 0.02);
+
+  return r0;
 }
 
 float scene(vec3 p0) {
@@ -73,21 +129,14 @@ float scene(vec3 p0) {
   float cube_time = at.timeA;
   float rhom_time = at.timeB;
 
-  if (!at.which)
+   if (at.which)
+  //if (false)
+  { 
+    d = scene_cube(p0, cube_time);
+  }
+  else 
   {
-    // rotate so 1,1,1 corner is at top pointing away from us
-    // i.e. the vector -1,1,-1 points toward us
-    // this needs 45 dgree aroundx axis and 45 around y axis
-    float angle_45 = PI / 4.0;
-    p0 = rotationMatrix(-angle_45, normalize(vec3(1.0, 0.0, 0.0))) * p0;
-    p0 = rotationMatrix(-angle_45, normalize(vec3(0.0, 1.0, 0.0))) * p0;
-
-    // rotate around 1,1,1 corner over time
-    float angle = cube_time * PI * STOP_TIME / 6.0;
-    
-    p0 = rotationMatrix(angle, normalize(vec3(1.0, 1.0, 1.0))) * p0;
-    
-    d = sdBox(p0, vec3(0.25)) - 0.002;
+    d = scene_rhom(p0, rhom_time);
   }
   return d;
 }
@@ -121,8 +170,10 @@ vec3 colorForNormal(vec3 normal) {
   vec3 lightDirection1 = normalize(vec3(1.0, 1.8, 0.5));
 
   float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
-  float diffuseMax = max(0.0, dot(normal, lightDirection1));
-  float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
+  // can't do this as its non invertible...?
+  // float diffuseMax = max(0.0, dot(normal, lightDirection1));
+  // float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
+  float diffuseMix = diffuseDot;
 
   // assume white light
   return diffuseMix * vec3(1.0);
