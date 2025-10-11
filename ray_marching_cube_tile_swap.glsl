@@ -3,7 +3,7 @@
 #define MAX_STEPS 500
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.0001
-
+#define PI 3.14159265359
 #define STOP_TIME 2.0
 
 float sdSphere(vec3 p, float radius) {
@@ -71,16 +71,21 @@ float time_with_pauses(float ts)
 float scene(vec3 p0) {
     float d = MAX_DIST;
 
-    // rotate coordinates over time
+    // rotate so 1,1,1 corner is at top pointing away from us
+    // i.e. the vector -1,1,-1 points toward us
+    // this needs 45 dgree aroundx axis and 45 around y axis
+    float angle_45 = PI / 4.0;
+    p0 = rotationMatrix(-angle_45, normalize(vec3(1.0, 0.0, 0.0))) * p0;
+    p0 = rotationMatrix(-angle_45, normalize(vec3(0.0, 1.0, 0.0))) * p0;
+
+    // rotate around 1,1,1 corner over time
     float effective_time = time_with_pauses(iTime);
 
-    float angle_x = effective_time * x_speed;
-    float angle_z = effective_time * z_speed;
-    float angle_y = effective_time * 0.01;
-    p0 = rotationMatrix(angle_x, vec3(1.0, 0.0, 0.0)) * p0;
-    p0 = rotationMatrix(angle_z, vec3(0.0, 0.0, 1.0)) * p0;
-    p0 = rotationMatrix(angle_y, vec3(0.0, 1.0, 0.0)) * p0;
-    d = sdBox(p0, vec3(2.0));
+    float angle = effective_time * PI * STOP_TIME / 6.0;
+    
+    p0 = rotationMatrix(angle, normalize(vec3(1.0, 1.0, 1.0))) * p0;
+    
+    d = sdBox(p0, vec3(2.0)) - 0.02;
     return d;
 }
 
@@ -128,24 +133,26 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv.x *= iResolution.x / iResolution.y;
 
   vec3 ro = vec3(0.0, 0.0, 9.0);
+  // we are loooking toward the origin, in positive z direction
   vec3 rd = normalize(vec3(uv, -1.0));
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
 
-  vec3 color = vec3(0.1);
+  vec3 color = vec3(0.01);
 
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
     vec3 lightDirection1 = normalize(vec3(1.0, 1.8, 0.5));
 
-    float diffuse1 = dot(normal, lightDirection1) * 0.5 + 0.5;
-    float shadows1 = softShadows(p, lightDirection1, 0.1, 5.0, 8.0);
+    float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
+    float diffuseMax = max(0.0, dot(normal, lightDirection1));
+    float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
 
     vec3 lightColor1 = vec3(1.0, 1.0, 1.0);
 
-    color = lightColor1 * diffuse1;
+    color = lightColor1 * diffuseMix;
   }
-
+  color = sqrt(color);
   fragColor = vec4(color, 1.0);
 }
