@@ -4,14 +4,10 @@
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.0001
 #define PI 3.14159265359
-#define STOP_TIME 4.0
+#define STOP_TIME 1.0
 #define CUBE_SIZE 0.25
 #define INV_RT2 0.70710678118
-
-// calculate the positions of the corners of the cube, and work out what the quads are for the faces
-// as seen from the camera in uv space
-
-// The calculate the colors of each quad, use the lighting function
+#define RT2 1.41421356237
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -67,13 +63,13 @@ float scene_cube(vec3 p0, float time) {
   // rotate so 1,1,1 corner is at top pointing away from us
   // i.e. the vector -1,1,-1 points toward us
   float angle_45 = PI / 4.0;
-  // this needs  x axis 
-  p0 = rotationMatrix(PI / 5.0, normalize( vec3(1.0, 0.0, 0.0))) * p0;
-  // this needs 45 dgree around y axis 
+  // this should in theory be a rotation of PI/6 around x axis
+  // but thats clearly wrong! why the hell should it be PI/5 ??
+  p0 = rotationMatrix(0.615, normalize( vec3(1.0, 0.0, 0.0))) * p0;
   p0 = rotationMatrix(-angle_45, normalize(vec3(0.0, 1.0, 0.0))) * p0;
 
   // rotate around 1,1,1 corner over time rotate 
-  float angle = time * PI * 0.66666 / STOP_TIME;
+  float angle = time * PI * 0.6666666 / STOP_TIME;
   
   p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0;
   
@@ -98,76 +94,93 @@ float rhomExtrusion( in vec3 p, in vec2 size, in float h)
     return min(max(w.x,w.y),0.0) + length(max(w,0.0));
 }
 
-float scene_rhom(vec3 p, float time) {
+struct ObjData
+{
+    float d;
+    int id;
+};
+
+ObjData scene_rhom(vec3 p, float time) {
   // this scene contains three rhombuses, that replace the faces of the cube
   // but they are flat
 
   // triplicate the xy coordinates around 0,0
   float theta = atan(p.y, p.x);
-  float rep_angle = mod(theta, PI / 3.0);
-  float r = length(p.xy);
-  p.x = cos(rep_angle) * r;
-  p.y = sin(rep_angle) * r;
+  float offset = PI / 6.0;
+  float rep_angle = mod(theta - offset, 2.0 * PI / 3.0);
+  int which = int(3.0 + floor((theta - offset) / (2.0 * PI / 3.0))) % 3;
 
-  vec2 rhom_size = vec2(CUBE_SIZE * INV_RT2 * 2.0, CUBE_SIZE * INV_RT2);
+  float r = length(p.xy);
+  p.x = cos(rep_angle + offset) * r;
+  p.y = sin(rep_angle + offset) * r;
+  float cube_diagonal = RT2 * CUBE_SIZE;
+  float cube_diagonal_tilted = cube_diagonal / sqrt(3.0);
+  vec2 rhom_size = vec2(cube_diagonal, cube_diagonal_tilted);
   // top rhombus
   vec3 p0 = p;
-  p0.y -= INV_RT2 * CUBE_SIZE;
+  p0.y -= cube_diagonal_tilted;
   // rotate top one around x axis
   float angle = time * PI / STOP_TIME;
   p0 = rotationMatrix(angle, normalize(vec3(1.0, 0.0, 0.0))) * p0;
   
   vec3 center = vec3(0.0, 0.0, 0.0);
-  float r0 = rhomExtrusion(p0 - center, rhom_size, 0.02);
+  float r0 = rhomExtrusion(p0 - center, rhom_size, 0.02) -0.002;
 
-  return r0;
+  return ObjData(r0, which);
 }
 
-float scene(vec3 p0) {
+ObjData scene(vec3 p0) {
   float d = MAX_DIST;
   AlternatingTime at = alternating_time(iTime);
   float cube_time = at.timeA;
   float rhom_time = at.timeB;
 
-   if (at.which)
-  //if (false)
+  int oid = -1;
+
+  if (at.which)
   { 
     d = scene_cube(p0, cube_time);
+    oid = 3;
   }
   else 
   {
-    d = scene_rhom(p0, rhom_time);
+    ObjData rhom = scene_rhom(p0, rhom_time);
+    d = rhom.d;
+    oid = rhom.id;
   }
-  return d;
+  return ObjData(d, oid);
 }
 
-float raymarch(vec3 ro, vec3 rd) {
+ObjData raymarch(vec3 ro, vec3 rd) {
   float dO = 0.0;
+  ObjData scene_result = ObjData(MAX_DIST, -1);
 
   for (int i = 0; i < MAX_STEPS; i++) {
     vec3 p = ro + rd * dO;
-    float dS = scene(p);
+    scene_result = scene(p);
+    float dS = scene_result.d;
 
     dO += dS;
 
     if (dO > MAX_DIST || abs(dS) < SURFACE_DIST) {
+      scene_result.d = dO;
       break;
     }
   }
-  return dO;
+  return scene_result;
 }
 
 vec3 getNormal(vec3 p) {
   vec2 e = vec2(.001, 0);
 
   vec3 n =
-      scene(p) - vec3(scene(p - e.xyy), scene(p - e.yxy), scene(p - e.yyx));
+      scene(p).d - vec3(scene(p - e.xyy).d, scene(p - e.yxy).d, scene(p - e.yyx).d);
 
   return normalize(n);
 }
 
 vec3 colorForNormal(vec3 normal) {
-  vec3 lightDirection1 = normalize(vec3(1.0, 1.8, 0.5));
+  vec3 lightDirection1 = normalize(vec3(1.0, 2.0, 0.2));
 
   float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
   // can't do this as its non invertible...?
@@ -179,6 +192,13 @@ vec3 colorForNormal(vec3 normal) {
   return diffuseMix * vec3(1.0);
 }
 
+vec3 getObjColor(int id) {
+  if (id == 0) return colorForNormal(normalize(vec3(0.0, 0.33, 1.0))); // TODO wrong
+  if (id == 1) return colorForNormal(normalize(vec3(-1.0, -1.0, 1.0)));
+  if (id == 2) return colorForNormal(normalize(vec3(1.0, -1.0, 1.0)));
+  return vec3(0.5, 0.5, 0.5);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = gl_FragCoord.xy / iResolution.xy;
   uv -= 0.5;
@@ -188,15 +208,18 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec3 ro = vec3(uv, 1.0);
   vec3 rd = normalize(vec3(0.0, 0.0, -1.0));
 
-  float d = raymarch(ro, rd);
-  vec3 p = ro + rd * d;
+  ObjData raymarchData = raymarch(ro, rd);
+  vec3 p = ro + rd * raymarchData.d;
 
   vec3 color = vec3(0.01);
 
-  if (d < MAX_DIST) {
+  if (raymarchData.d < MAX_DIST) {
     vec3 normal = getNormal(p);
-    color = colorForNormal(normal);
+
+    vec3 objColor = getObjColor(raymarchData.id);
+
+    color = objColor * colorForNormal(normal);
   }
-  color = sqrt(color);
+
   fragColor = vec4(color, 1.0);
 }
