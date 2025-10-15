@@ -2,11 +2,10 @@
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.001
 #define PI 3.14159265359
-#define CYCLE_TIME 2.0
+#define CYCLE_TIME 1.8
 #define CUBE_SIZE 0.25
 #define RT2 1.41421356237
-#define CUBE_ROUNDNESS 0.002
-#define RHOMBUS_ROUNDNESS 0.002
+#define ROUNDNESS 0.001
 #define ROTATION_ON 1
 
 float sdBox( vec3 p, vec3 b )
@@ -92,7 +91,7 @@ vec3 cornerToViewerRot(in vec3 p)
   return cornerToViewerRotMat() * p;
 }
 
-// to find out where the face normals end up we need the inverse of the 
+// To find out where the face normals end up we need the inverse of the 
 // coordinate rotation matrix
 vec3 normalRotMat(in vec3 p)
 {
@@ -110,7 +109,7 @@ float scene_cube(vec3 p0, float time) {
     p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
   }
 
-  return sdBox(p0, vec3(CUBE_SIZE)) - CUBE_ROUNDNESS;
+  return sdBox(p0, vec3(CUBE_SIZE)) - ROUNDNESS;
 }
 
 float rhombus_single(in vec3 p, in float time)
@@ -125,16 +124,20 @@ float rhombus_single(in vec3 p, in float time)
   if (ROTATION_ON == 1)
   {
     float angle = time * PI / CYCLE_TIME;
-    p0 = rotationMatrix(angle, normalize(vec3(0.0, 1.0, 0.0))) * p0;
+    bool which = (mod(floor(time / CYCLE_TIME), 2.0) < 1.0);
+    vec3 axis = which ? normalize(vec3(0.0, 1.0, 0.0)) : normalize(vec3(1.0, 0.0, 0.0));
+    p0 = rotationMatrix(angle, axis) * p0;
   }
 
-  return rhomExtrusion(p0, rhom_size, 0.02) - RHOMBUS_ROUNDNESS;
+  return rhomExtrusion(p0, rhom_size, 0.02) - ROUNDNESS;
 }
 
 // This scene contains three rhombuses, that replace the faces of the cube
 // but they are flat
 ObjData scene_rhom(vec3 p, float time) {
   // triplicate the xy coordinates around 0,0
+  // TODO the joins of the rhombuses look too bright, maybe because the normals
+  // are discontinuous there?
   float theta = atan(p.y, p.x);
   float offset = PI / 6.0;
   float rep_angle = mod(theta - offset, 2.0 * PI / 3.0);
@@ -172,22 +175,6 @@ ObjData scene(vec3 p0) {
   return ObjData(d, oid);
 }
 
-// cheap ambient occlusion, mainly for where the rhombuses meet
-float calcAO( in vec3 pos, in vec3 nor )
-{
-    float occ = 0.0;
-    float sca = 1.0;
-    for( int i=0; i<5; i++ )
-    {
-        float a = float(i) / 5.0;
-        vec3 dir = normalize(vec3(0.0, 1.0, 0.0) + vec3(sin(a * 6.283185), cos(a * 6.283185), 0.0));
-        float d = scene(pos + dir * 0.1).d;
-        occ += max(0.0, dot(nor, dir)) * d;
-        sca *= 0.95;
-    }
-    return occ;
-}
-
 ObjData raymarch(vec3 ro, vec3 rd) {
   float dO = 0.0;
   ObjData scene_result = ObjData(MAX_DIST, -1);
@@ -208,7 +195,8 @@ ObjData raymarch(vec3 ro, vec3 rd) {
 }
 
 vec3 getNormal(vec3 p) {
-  vec2 e = vec2(.001, 0);
+  // very small diff because otherwise joins of rhombuses look pixelly
+  vec2 e = vec2(.00001, 0);
 
   vec3 n =
       scene(p).d - vec3(scene(p - e.xyy).d, scene(p - e.yxy).d, scene(p - e.yyx).d);
