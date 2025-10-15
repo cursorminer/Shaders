@@ -1,0 +1,195 @@
+#define MAX_STEPS 500
+#define MAX_DIST 140.0
+#define SURFACE_DIST 0.001
+#define PI 3.14159265359
+#define CYCLE_TIME 1.8
+#define CUBE_SIZE 0.25
+#define RT2 1.41421356237
+#define ROUNDNESS 0.001
+#define ROTATION_ON 1
+const float IRT3 = 0.5773502691896258;
+const float RT3 = 1.7320508075688772;
+const float HEX_SIDE = 0.8164965809277261; // sqrt(2/3)
+
+float sdSphere(vec3 p, float s) {
+  return length(p) - s;
+}
+
+float sdBox( vec3 p, vec3 b )
+{
+  vec3 q = abs(p) - b;
+  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
+}
+
+mat3 rotationMatrix(float angle, vec3 axis) {
+  float c = cos(angle);
+  float s = sin(angle);
+  float oc = 1.0 - c;
+
+  return mat3(oc * axis.x * axis.x + c, oc * axis.x * axis.y - s * axis.z, oc * axis.x * axis.z + s * axis.y,
+              oc * axis.x * axis.y + s * axis.z, oc * axis.y * axis.y + c, oc * axis.y * axis.z - s * axis.x,
+              oc * axis.x * axis.z - s * axis.y, oc * axis.y * axis.z + s * axis.x, oc * axis.z * axis.z + c);
+}
+
+struct AlternatingTime
+{
+    float timeA;
+    float timeB;
+    bool which;
+};
+
+// Time that halts every CYCLE_TIME seconds for CYCLE_TIME seconds
+AlternatingTime alternating_time(float ts)
+{
+  float norm_time = ts / CYCLE_TIME;
+  float time_cycle = floor(norm_time);
+  int time_cycle_int = int(time_cycle);
+  float phase = fract(norm_time);
+  phase = smoothstep(0.0, 1.0, phase); 
+    
+  int half_step_A = (time_cycle_int + 1) / 2;
+  int half_step_B = time_cycle_int / 2;
+
+  bool flip = (time_cycle_int % 2 == 1);
+
+  float timeA = flip ? CYCLE_TIME * float(half_step_A) : CYCLE_TIME * (float(half_step_A) + phase);
+  float timeB = !flip ? CYCLE_TIME * float(half_step_B) : CYCLE_TIME * (float(half_step_B) + phase);
+
+  return AlternatingTime(timeA, timeB, !flip);
+}
+
+float extrusion( in vec3 p, in vec2 size, in float h)
+{
+    float d = MAX_DIST; // sdRhombus(p.xy , size);
+    vec2 w = vec2( d, abs(p.z) - h );
+    return min(max(w.x,w.y),0.0) + length(max(w,0.0));
+}
+
+struct ObjData
+{
+    float d;
+    int id;
+};
+
+mat3 cornerToViewerRotMat()
+{
+// TODO this can be hard coded, if there were some way to 
+// print the numbers out!
+  mat3 r45 = rotationMatrix(-PI / 4.0, vec3(0.0, 1.0, 0.0));
+
+  float diag_tilt = -acos(sqrt(2.0)/sqrt(3.0));
+  mat3 rtilt = rotationMatrix(diag_tilt, normalize(vec3(-1.0, 0.0, 1.0)));
+
+  return rtilt * r45;
+}
+
+vec3 cornerToViewerRot(in vec3 p)
+{
+  return cornerToViewerRotMat() * p;
+}
+
+float scene_cube(vec3 p0, float time) {
+
+  p0 = cornerToViewerRot(p0);
+
+  if (ROTATION_ON == 1) 
+  { 
+    float angle = time * PI * 0.6666666 / CYCLE_TIME;
+    p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
+  }
+
+  return sdBox(p0, vec3(CUBE_SIZE)) - ROUNDNESS;
+}
+
+ObjData scene(vec3 p0) {
+  AlternatingTime at = alternating_time(iTime);
+  float cube_time = at.timeA;
+
+  int oid = -1;
+
+//   float scale = 0.2;
+//   p0.xy = fract(p0.xy / scale + 0.5) - 0.5;
+  vec3 vec_to_next_cube = vec3(RT2 * CUBE_SIZE, 3.0 * HEX_SIDE * CUBE_SIZE, 0.0);
+  float d0 = scene_cube(p0, cube_time);
+  float d1 = scene_cube(p0 - vec_to_next_cube, cube_time);
+  float d2 = scene_cube(p0 + vec_to_next_cube, cube_time);
+  vec_to_next_cube.x *= -1.0;
+  float d3 = scene_cube(p0 - vec_to_next_cube, cube_time);
+  float d4 = scene_cube(p0 + vec_to_next_cube, cube_time);
+
+  float d = min(d0, d1);
+  d = min(d, d2);
+  d = min(d, d3);
+  d = min(d, d4);
+
+  return ObjData(d, oid);
+}
+
+ObjData raymarch(vec3 ro, vec3 rd) {
+  float dO = 0.0;
+  ObjData scene_result = ObjData(MAX_DIST, -1);
+
+  for (int i = 0; i < MAX_STEPS; i++) {
+    vec3 p = ro + rd * dO;
+    scene_result = scene(p);
+    float dS = scene_result.d;
+
+    dO += dS;
+
+    if (dO > MAX_DIST || abs(dS) < SURFACE_DIST) {
+      scene_result.d = dO;
+      break;
+    }
+  }
+  return scene_result;
+}
+
+vec3 getNormal(vec3 p) {
+  // very small diff because otherwise joins of rhombuses look pixelly
+  vec2 e = vec2(.00001, 0);
+
+  vec3 n =
+      scene(p).d - vec3(scene(p - e.xyy).d, scene(p - e.yxy).d, scene(p - e.yyx).d);
+
+  return normalize(n);
+}
+
+vec3 lightingForNormal(vec3 normal) {
+  vec3 lightDirection1 = normalize(vec3(1.0, 2.0, 1.2));
+  // the direction TO the light from the point on the surface
+  // (-ve z means the light is shining TOWARD the surface from the front)
+
+  float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
+
+  // assume white light
+  return diffuseDot * vec3(1.0);
+}
+
+void mainImage(out vec4 fragColor, in vec2 fragCoord) {
+
+  vec2 uv = 2.0 * (fragCoord - 0.5 * iResolution.xy) / iResolution.y;
+
+  // TODO tile the pattern by 2x the side of the hex
+  // by the 3x the side of the hex
+  float cube_width = RT2 * 2.0 * CUBE_SIZE;
+  uv.x = mod(uv.x + cube_width * 0.5, cube_width) - cube_width * 0.5;
+  float hex_side_3 = 6.0 * HEX_SIDE * CUBE_SIZE;
+  uv.y = mod(uv.y + hex_side_3 * 0.5, hex_side_3) - hex_side_3 * 0.5;
+
+  // we are loooking toward the origin, in negative z direction
+  vec3 ro = vec3(uv, 1.0);
+  vec3 rd = normalize(vec3(0.0, 0.0, -1.0));
+
+  ObjData raymarchData = raymarch(ro, rd);
+  vec3 p = ro + rd * raymarchData.d;
+
+  vec3 color = vec3(0.01);
+
+
+  if (raymarchData.d < MAX_DIST) {
+    vec3 normal = getNormal(p);
+    color = vec3(1.0) * lightingForNormal(normal);
+  }
+
+  fragColor = vec4(color, 1.0);
+}
