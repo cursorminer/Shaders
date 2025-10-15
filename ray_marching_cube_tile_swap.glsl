@@ -32,19 +32,24 @@ struct AlternatingTime
     bool which;
 };
 
-// halt every CYCLE_TIME seconds for CYCLE_TIME seconds
+// Time that halts every CYCLE_TIME seconds for CYCLE_TIME seconds
 AlternatingTime alternating_time(float ts)
 {
-    float time_cycle = floor(ts / CYCLE_TIME);
-    int time_cycle_int = int(floor(time_cycle));
-    int half_cycle = time_cycle_int / 2;
-    float steps_subtract = CYCLE_TIME * float(half_cycle);
-    float steps = CYCLE_TIME * float(half_cycle + 1);
-    bool flip = (time_cycle_int % 2 == 1);
-    float timeA = flip ? steps : ts - steps_subtract;
-    float timeB = flip ? ts - float(steps_subtract) - CYCLE_TIME : float(steps - CYCLE_TIME);
+  float norm_time = ts / CYCLE_TIME;
+  float time_cycle = floor(norm_time);
+  int time_cycle_int = int(time_cycle);
+  float phase = fract(norm_time);
+    // float shaped_phase = smoothstep(0.0, 1.0, phase); 
+    
+  int half_step_A = (time_cycle_int + 1) / 2;
+  int half_step_B = time_cycle_int / 2;
 
-    return AlternatingTime(timeA, timeB, !flip);
+  bool flip = (time_cycle_int % 2 == 1);
+
+  float timeA = flip ? CYCLE_TIME * float(half_step_A) : CYCLE_TIME * (float(half_step_A) + phase);
+  float timeB = !flip ? CYCLE_TIME * float(half_step_B) : CYCLE_TIME * (float(half_step_B) + phase);
+
+  return AlternatingTime(timeA, timeB, !flip);
 }
 
 // IQ SDF for rhombus
@@ -102,7 +107,7 @@ float scene_cube(vec3 p0, float time) {
   if (ROTATION_ON == 1) 
   { 
     float angle = time * PI * 0.6666666 / CYCLE_TIME;
-  p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
+    p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
   }
 
   return sdBox(p0, vec3(CUBE_SIZE)) - CUBE_ROUNDNESS;
@@ -133,7 +138,7 @@ ObjData scene_rhom(vec3 p, float time) {
     float angle = time * PI / CYCLE_TIME;
     p0 = rotationMatrix(angle, normalize(vec3(0.0, 1.0, 0.0))) * p0;
   }
-  
+
   vec3 center = vec3(0.0, 0.0, 0.0);
   float r0 = rhomExtrusion(p0 - center, rhom_size, 0.01) - RHOMBUS_ROUNDNESS;
 
