@@ -4,10 +4,12 @@
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.0001
 #define PI 3.14159265359
-#define STOP_TIME 1.0
+#define STOP_TIME 2.0
 #define CUBE_SIZE 0.25
 #define INV_RT2 0.70710678118
 #define RT2 1.41421356237
+#define CUBE_ROUNDNESS 0.0001
+#define RHOMBUS_ROUNDNESS 0.0001
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -59,23 +61,6 @@ AlternatingTime alternating_time(float ts)
     return AlternatingTime(timeA, timeB, !flip);
 }
 
-float scene_cube(vec3 p0, float time) {
-  // rotate so 1,1,1 corner is at top pointing away from us
-  // i.e. the vector -1,1,-1 points toward us
-  float angle_45 = PI / 4.0;
-  // this should in theory be a rotation of PI/6 around x axis
-  // but thats clearly wrong! why the hell should it be PI/5 ??
-  p0 = rotationMatrix(0.615, normalize( vec3(1.0, 0.0, 0.0))) * p0;
-  p0 = rotationMatrix(-angle_45, normalize(vec3(0.0, 1.0, 0.0))) * p0;
-
-  // rotate around 1,1,1 corner over time rotate 
-  float angle = time * PI * 0.6666666 / STOP_TIME;
-  
-  p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0;
-  
-  return sdBox(p0, vec3(CUBE_SIZE)) - 0.002;
-}
-
 // IQ stuff
 float ndot(vec2 a, vec2 b ) { return a.x*b.x - a.y*b.y; }
 float sdRhombus( in vec2 p, in vec2 b ) 
@@ -100,10 +85,44 @@ struct ObjData
     int id;
 };
 
-ObjData scene_rhom(vec3 p, float time) {
-  // this scene contains three rhombuses, that replace the faces of the cube
-  // but they are flat
+mat3 cornerToViewerRotMat()
+{
+  mat3 r45 = rotationMatrix(-PI / 4.0, vec3(0.0, 1.0, 0.0));
 
+  float diag_tilt = -acos(sqrt(2.0)/sqrt(3.0));
+  mat3 rtilt = rotationMatrix(diag_tilt, normalize(vec3(-1.0, 0.0, 1.0)));
+
+  return rtilt * r45;
+}
+
+// TODO this can be hard coded, if there were some way to 
+// print the numbers out!
+vec3 cornerToViewerRot(in vec3 p)
+{
+  return cornerToViewerRotMat() * p;
+}
+
+// to find out where a normal ends up we need the inverse of the 
+// coordinate rotation matrix (right?)
+vec3 normalRotMat(in vec3 p)
+{
+  mat3 rot_inv = inverse(cornerToViewerRotMat());
+  return rot_inv * p;
+}
+
+float scene_cube(vec3 p0, float time) {
+
+  p0 = cornerToViewerRot(p0);
+
+  float angle = time * PI * 0.6666666 / STOP_TIME;
+  p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
+
+  return sdBox(p0, vec3(CUBE_SIZE)) - CUBE_ROUNDNESS;
+}
+
+// this scene contains three rhombuses, that replace the faces of the cube
+// but they are flat
+ObjData scene_rhom(vec3 p, float time) {
   // triplicate the xy coordinates around 0,0
   float theta = atan(p.y, p.x);
   float offset = PI / 6.0;
@@ -119,12 +138,13 @@ ObjData scene_rhom(vec3 p, float time) {
   // top rhombus
   vec3 p0 = p;
   p0.y -= cube_diagonal_tilted;
+  
   // rotate top one around x axis
   float angle = time * PI / STOP_TIME;
   p0 = rotationMatrix(angle, normalize(vec3(1.0, 0.0, 0.0))) * p0;
   
   vec3 center = vec3(0.0, 0.0, 0.0);
-  float r0 = rhomExtrusion(p0 - center, rhom_size, 0.02) -0.002;
+  float r0 = rhomExtrusion(p0 - center, rhom_size, 0.01) - RHOMBUS_ROUNDNESS;
 
   return ObjData(r0, which);
 }
@@ -138,6 +158,7 @@ ObjData scene(vec3 p0) {
   int oid = -1;
 
   if (at.which)
+  //if (true)
   { 
     d = scene_cube(p0, cube_time);
     oid = 3;
@@ -195,24 +216,36 @@ vec3 getNormal(vec3 p) {
   return normalize(n);
 }
 
-vec3 colorForNormal(vec3 normal) {
+vec3 lightingForNormal(vec3 normal) {
   vec3 lightDirection1 = normalize(vec3(1.0, 2.0, 0.2));
+  // the direction TO the light from the point on the surface
+  // (-ve z means the light is shining TOWARD the surface from the front)
 
   float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
-  // can't do this as its non invertible...?
-  // float diffuseMax = max(0.0, dot(normal, lightDirection1));
-  // float diffuseMix = mix(diffuseDot, diffuseMax, 0.8);
-  float diffuseMix = diffuseDot;
 
   // assume white light
-  return diffuseMix * vec3(1.0);
+  return diffuseDot * vec3(1.0);
 }
 
 vec3 getObjColor(int id) {
-  if (id == 0) return colorForNormal(normalize(vec3(0.0, 0.33, 1.0))); // TODO wrong
-  if (id == 1) return colorForNormal(normalize(vec3(-1.0, -1.0, 1.0)));
-  if (id == 2) return colorForNormal(normalize(vec3(1.0, -1.0, 1.0)));
-  return vec3(0.5, 0.5, 0.5);
+  // this is the lighting color for a flat surface facing us
+  // the flat rhombuses will be lit (multiplied) by this color
+  // so then we need to divice the face color by it
+  // to get the needed color for the rhombus
+  vec3 flatcolor = lightingForNormal(vec3(0.0, 0.0, 1.0));
+
+  // the top normal is the +y rotated by the cube rotation
+  vec3 top_normal = normalRotMat(vec3(0.0, 1.0, 0.0));
+  // the left normal is the z rotated by the cube rotation
+  vec3 left_normal = normalRotMat(normalize(vec3(0.0, 0.0, 1.0)));
+  // the right normal is the +x rotated by the cube rotation
+  vec3 right_normal = normalRotMat(normalize(vec3(1.0, 0.0, 0.0)));
+
+  if (id == 0) return lightingForNormal(top_normal) / flatcolor;
+  if (id == 1) return lightingForNormal(left_normal) / flatcolor;
+  if (id == 2) return lightingForNormal(right_normal) / flatcolor;
+  // cube is white
+  return vec3(1.0);
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -229,16 +262,13 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   vec3 color = vec3(0.01);
 
+
   if (raymarchData.d < MAX_DIST) {
     vec3 normal = getNormal(p);
 
     vec3 objColor = getObjColor(raymarchData.id);
 
-    color = objColor * colorForNormal(normal);
-
-    // add some ambient occlusion
-    float ao = calcAO(p, normal);
-    color = vec3(ao);
+    color = objColor * lightingForNormal(normal);
   }
 
   fragColor = vec4(color, 1.0);
