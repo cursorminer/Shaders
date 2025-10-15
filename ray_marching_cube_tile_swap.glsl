@@ -39,7 +39,7 @@ AlternatingTime alternating_time(float ts)
   float time_cycle = floor(norm_time);
   int time_cycle_int = int(time_cycle);
   float phase = fract(norm_time);
-    // float shaped_phase = smoothstep(0.0, 1.0, phase); 
+  phase = smoothstep(0.0, 1.0, phase); 
     
   int half_step_A = (time_cycle_int + 1) / 2;
   int half_step_B = time_cycle_int / 2;
@@ -113,7 +113,25 @@ float scene_cube(vec3 p0, float time) {
   return sdBox(p0, vec3(CUBE_SIZE)) - CUBE_ROUNDNESS;
 }
 
-// this scene contains three rhombuses, that replace the faces of the cube
+float rhombus_single(in vec3 p, in float time)
+{
+  float cube_diagonal = RT2 * CUBE_SIZE;
+  float cube_diagonal_tilted = cube_diagonal / sqrt(3.0);
+  vec2 rhom_size = vec2(cube_diagonal, cube_diagonal_tilted);
+
+  vec3 p0 = p;
+  p0.y -= cube_diagonal_tilted;
+  
+  if (ROTATION_ON == 1)
+  {
+    float angle = time * PI / CYCLE_TIME;
+    p0 = rotationMatrix(angle, normalize(vec3(0.0, 1.0, 0.0))) * p0;
+  }
+
+  return rhomExtrusion(p0, rhom_size, 0.02) - RHOMBUS_ROUNDNESS;
+}
+
+// This scene contains three rhombuses, that replace the faces of the cube
 // but they are flat
 ObjData scene_rhom(vec3 p, float time) {
   // triplicate the xy coordinates around 0,0
@@ -125,27 +143,14 @@ ObjData scene_rhom(vec3 p, float time) {
   float r = length(p.xy);
   p.x = cos(rep_angle + offset) * r;
   p.y = sin(rep_angle + offset) * r;
-  float cube_diagonal = RT2 * CUBE_SIZE;
-  float cube_diagonal_tilted = cube_diagonal / sqrt(3.0);
-  vec2 rhom_size = vec2(cube_diagonal, cube_diagonal_tilted);
 
-  vec3 p0 = p;
-  p0.y -= cube_diagonal_tilted;
-  
-  // rotate top one around y axis
-  if (ROTATION_ON == 1)
-  {
-    float angle = time * PI / CYCLE_TIME;
-    p0 = rotationMatrix(angle, normalize(vec3(0.0, 1.0, 0.0))) * p0;
-  }
-
-  vec3 center = vec3(0.0, 0.0, 0.0);
-  float r0 = rhomExtrusion(p0 - center, rhom_size, 0.01) - RHOMBUS_ROUNDNESS;
+  float r0 = rhombus_single(p, time);
 
   return ObjData(r0, which);
 }
 
 ObjData scene(vec3 p0) {
+  
   float d = MAX_DIST;
   AlternatingTime at = alternating_time(iTime);
   float cube_time = at.timeA;
@@ -154,7 +159,6 @@ ObjData scene(vec3 p0) {
   int oid = -1;
 
   if (at.which)
-  //if (true)
   { 
     d = scene_cube(p0, cube_time);
     oid = 3;
