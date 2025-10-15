@@ -1,19 +1,13 @@
-#define x_speed 0.262
-#define z_speed 0.3362
 #define MAX_STEPS 500
 #define MAX_DIST 140.0
-#define SURFACE_DIST 0.0001
+#define SURFACE_DIST 0.001
 #define PI 3.14159265359
-#define STOP_TIME 2.0
+#define CYCLE_TIME 2.0
 #define CUBE_SIZE 0.25
-#define INV_RT2 0.70710678118
 #define RT2 1.41421356237
-#define CUBE_ROUNDNESS 0.0001
-#define RHOMBUS_ROUNDNESS 0.0001
-
-float sdSphere(vec3 p, float radius) {
-  return length(p) - radius;
-}
+#define CUBE_ROUNDNESS 0.002
+#define RHOMBUS_ROUNDNESS 0.002
+#define ROTATION_ON 1
 
 float sdBox( vec3 p, vec3 b )
 {
@@ -31,14 +25,6 @@ mat3 rotationMatrix(float angle, vec3 axis) {
               oc * axis.x * axis.z - s * axis.y, oc * axis.y * axis.z + s * axis.x, oc * axis.z * axis.z + c);
 }
 
-// repeating mirror function:
-// with 2 mirrors at m1 and m2
-float mirror_repeat(float x, float m1, float m2) 
-{
-  float ph = fract((x - m1) / (2.0 * (m2 - m1)));
-  return min(ph, 1.0 - ph) * 2.0 * (m2 - m1);
-}
-
 struct AlternatingTime
 {
     float timeA;
@@ -46,22 +32,22 @@ struct AlternatingTime
     bool which;
 };
 
-// halt every STOP_TIME seconds for STOP_TIME seconds
+// halt every CYCLE_TIME seconds for CYCLE_TIME seconds
 AlternatingTime alternating_time(float ts)
 {
-    float time_cycle = floor(ts / STOP_TIME);
+    float time_cycle = floor(ts / CYCLE_TIME);
     int time_cycle_int = int(floor(time_cycle));
     int half_cycle = time_cycle_int / 2;
-    float steps_subtract = STOP_TIME * float(half_cycle);
-    float steps = STOP_TIME * float(half_cycle + 1);
+    float steps_subtract = CYCLE_TIME * float(half_cycle);
+    float steps = CYCLE_TIME * float(half_cycle + 1);
     bool flip = (time_cycle_int % 2 == 1);
     float timeA = flip ? steps : ts - steps_subtract;
-    float timeB = flip ? ts - float(steps_subtract) - STOP_TIME : float(steps - STOP_TIME);
+    float timeB = flip ? ts - float(steps_subtract) - CYCLE_TIME : float(steps - CYCLE_TIME);
 
     return AlternatingTime(timeA, timeB, !flip);
 }
 
-// IQ stuff
+// IQ SDF for rhombus
 float ndot(vec2 a, vec2 b ) { return a.x*b.x - a.y*b.y; }
 float sdRhombus( in vec2 p, in vec2 b ) 
 {
@@ -70,7 +56,6 @@ float sdRhombus( in vec2 p, in vec2 b )
     float d = length( p-0.5*b*vec2(1.0-h,1.0+h) );
     return d * sign( p.x*b.y + p.y*b.x - b.x*b.y );
 }
-
 
 float rhomExtrusion( in vec3 p, in vec2 size, in float h)
 {
@@ -87,6 +72,8 @@ struct ObjData
 
 mat3 cornerToViewerRotMat()
 {
+// TODO this can be hard coded, if there were some way to 
+// print the numbers out!
   mat3 r45 = rotationMatrix(-PI / 4.0, vec3(0.0, 1.0, 0.0));
 
   float diag_tilt = -acos(sqrt(2.0)/sqrt(3.0));
@@ -95,15 +82,13 @@ mat3 cornerToViewerRotMat()
   return rtilt * r45;
 }
 
-// TODO this can be hard coded, if there were some way to 
-// print the numbers out!
 vec3 cornerToViewerRot(in vec3 p)
 {
   return cornerToViewerRotMat() * p;
 }
 
-// to find out where a normal ends up we need the inverse of the 
-// coordinate rotation matrix (right?)
+// to find out where the face normals end up we need the inverse of the 
+// coordinate rotation matrix
 vec3 normalRotMat(in vec3 p)
 {
   mat3 rot_inv = inverse(cornerToViewerRotMat());
@@ -114,8 +99,11 @@ float scene_cube(vec3 p0, float time) {
 
   p0 = cornerToViewerRot(p0);
 
-  float angle = time * PI * 0.6666666 / STOP_TIME;
+  if (ROTATION_ON == 1) 
+  { 
+    float angle = time * PI * 0.6666666 / CYCLE_TIME;
   p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
+  }
 
   return sdBox(p0, vec3(CUBE_SIZE)) - CUBE_ROUNDNESS;
 }
@@ -135,13 +123,16 @@ ObjData scene_rhom(vec3 p, float time) {
   float cube_diagonal = RT2 * CUBE_SIZE;
   float cube_diagonal_tilted = cube_diagonal / sqrt(3.0);
   vec2 rhom_size = vec2(cube_diagonal, cube_diagonal_tilted);
-  // top rhombus
+
   vec3 p0 = p;
   p0.y -= cube_diagonal_tilted;
   
-  // rotate top one around x axis
-  float angle = time * PI / STOP_TIME;
-  p0 = rotationMatrix(angle, normalize(vec3(1.0, 0.0, 0.0))) * p0;
+  // rotate top one around y axis
+  if (ROTATION_ON == 1)
+  {
+    float angle = time * PI / CYCLE_TIME;
+    p0 = rotationMatrix(angle, normalize(vec3(0.0, 1.0, 0.0))) * p0;
+  }
   
   vec3 center = vec3(0.0, 0.0, 0.0);
   float r0 = rhomExtrusion(p0 - center, rhom_size, 0.01) - RHOMBUS_ROUNDNESS;
