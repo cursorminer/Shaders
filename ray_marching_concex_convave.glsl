@@ -5,7 +5,7 @@
 #define CYCLE_TIME 1.8
 #define CUBE_SIZE 0.1
 #define RT2 1.41421356237
-#define ROUNDNESS 0.001
+#define ROUNDNESS 0.003
 #define ROTATION_ON 1
 const float IRT3 = 0.5773502691896258;
 const float RT3 = 1.7320508075688772;
@@ -19,6 +19,14 @@ float sdBox( vec3 p, vec3 b )
 {
   vec3 q = abs(p) - b;
   return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
+}
+
+// cubic polynomial IQ's smooth min
+float smin( float a, float b, float k )
+{
+    k *= 6.0;
+    float h = max( k-abs(a-b), 0.0 )/k;
+    return min(a,b) - h*h*h*k*(1.0/6.0);
 }
 
 mat3 rotationMatrix(float angle, vec3 axis) {
@@ -101,30 +109,34 @@ float scene_cube(vec3 p0, float time) {
   return sdBox(p0, vec3(CUBE_SIZE)) - ROUNDNESS;
 }
 
-float six_cubes(vec3 p0, float cube_time)
+float six_cubes(vec3 p0, float cube_time, bool which)
 {
-  if (length(p0 - vec3(0.0, 0.0, 1.0)) < 0.01)
-  {
-    return MAX_DIST;
-  }
   vec3 vec_to_next_cube = vec3(RT2 * CUBE_SIZE, 3.0 * HEX_SIDE * CUBE_SIZE, 0.0);
+
+  // middle cube
   float d0 = scene_cube(p0, cube_time);
-  float d1 = scene_cube(p0 - vec_to_next_cube, cube_time);
-  float d2 = scene_cube(p0 + vec_to_next_cube, cube_time);
+  // top right and left
+  float d1 = scene_cube(p0 + vec_to_next_cube, cube_time);
   vec_to_next_cube.x *= -1.0;
-  float d3 = scene_cube(p0 - vec_to_next_cube, cube_time);
+  float d2 = scene_cube(p0 + vec_to_next_cube, cube_time);
+
+// bottom right and left, if flipping we need to shift up two levels
+  vec_to_next_cube.y *= -1.0;
+  float d3 = scene_cube(p0 + vec_to_next_cube, cube_time);
+  vec_to_next_cube.x *= -1.0;
   float d4 = scene_cube(p0 + vec_to_next_cube, cube_time);
+
   // do the left and right ones just in case
   vec_to_next_cube = vec3(2.0 * RT2 * CUBE_SIZE, 0.0, 0.0);
   float d5 = scene_cube(p0 - vec_to_next_cube, cube_time);
   float d6 = scene_cube(p0 + vec_to_next_cube, cube_time);
 
   float d = min(d0, d1);
-  d = min(d, d2);
-  d = min(d, d3);
-  d = min(d, d4);
-  d = min(d, d5);
-  d = min(d, d6);
+  d = smin(d, d2, ROUNDNESS * 0.1);
+  d = smin(d, d3, ROUNDNESS * 0.1);
+  d = smin(d, d4, ROUNDNESS * 0.1);
+  d = smin(d, d5, ROUNDNESS * 0.1);
+  d = smin(d, d6, ROUNDNESS * 0.1);
   return d;
 }
 
@@ -136,12 +148,11 @@ ObjData scene(vec3 p0, AlternatingTime at) {
   //if (true)
   {
     oid = 1;
-     d = six_cubes(p0, at.timeA);
+     d = six_cubes(p0, at.timeA, at.which);
   }
   else
   {
-    vec3 vec_to_concave_point = vec3(0.0, RT2 * CUBE_SIZE, 0.0);
-     d = six_cubes(-p0 + vec_to_concave_point, at.timeB);
+    d = six_cubes(p0, at.timeB, at.which);
   }
 
   return ObjData(d, oid);
@@ -177,13 +188,7 @@ vec3 getNormal(vec3 p, AlternatingTime at) {
 }
 
 vec3 lightingForNormal(vec3 normal, AlternatingTime at) {
-  vec3 lightDirection1 = normalize(vec3(1.0, 2.0, 1.2));
-  if (at.which)
-  {
-    // flip the light in both x and y
-    lightDirection1 = normalize(vec3(-1.0, -2.0, 1.2));
-  }
-
+  vec3 lightDirection1 = normalize(vec3(1.0, 2.0, 0.2));
   float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
   return diffuseDot * vec3(1.0);
 }
@@ -191,9 +196,15 @@ vec3 lightingForNormal(vec3 normal, AlternatingTime at) {
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   vec2 uv = 2.0 * (fragCoord - 0.5 * iResolution.xy) / iResolution.y;
+  AlternatingTime at = alternating_time(iTime);
 
-  // TODO tile the pattern by 2x the side of the hex
-  // by the 3x the side of the hex
+  if (!at.which)
+  {
+    uv.xy = -uv.xy;
+    uv.y += 2.0 * HEX_SIDE * CUBE_SIZE;
+  }
+
+  // TODO tile the pattern by the cube width horizontally and 3*hex_side vertically
   float cube_width = RT2 * 2.0 * CUBE_SIZE;
   uv.x = mod(uv.x + cube_width * 0.5, cube_width) - cube_width * 0.5;
   float hex_side_3 = 6.0 * HEX_SIDE * CUBE_SIZE;
@@ -203,7 +214,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec3 ro = vec3(uv, 1.0);
   vec3 rd = normalize(vec3(0.0, 0.0, -1.0));
 
-  AlternatingTime at = alternating_time(iTime);
 
   ObjData raymarchData = raymarch(ro, rd, at);
   vec3 p = ro + rd * raymarchData.d;
