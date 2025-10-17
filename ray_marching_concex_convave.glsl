@@ -3,7 +3,7 @@
 #define SURFACE_DIST 0.001
 #define PI 3.14159265359
 #define CYCLE_TIME 1.8
-#define CUBE_SIZE 0.1
+#define CUBE_SIZE 0.2
 #define RT2 1.41421356237
 #define ROUNDNESS 0.003
 #define ROTATION_ON 1
@@ -102,8 +102,22 @@ float scene_cube(vec3 p0, float time) {
 
   if (ROTATION_ON == 1) 
   { 
-    float angle = time * PI * 0.6666666 / CYCLE_TIME;
-    p0 = rotationMatrix(angle, normalize(vec3(1.0, -1.0, 1.0))) * p0; 
+    float norm_time = time / CYCLE_TIME;
+    int time_cycle_int = int(floor(norm_time));
+
+    float direction = 1.0;
+    if (time_cycle_int % 2 == 1)
+      direction *= -1.0; // flip direction every other cycle
+
+    vec3 axis = normalize(vec3(1.0, -1.0, 1.0));
+
+    if (time_cycle_int % 3 == 1)
+      axis = normalize(vec3(-1.0, 1.0, 1.0));
+    else if (time_cycle_int % 3 == 2)
+      axis = normalize(vec3(1.0, 1.0, -1.0));
+
+    float angle = direction * time * PI * 0.6666666 / CYCLE_TIME;
+    p0 = rotationMatrix(angle, axis) * p0; 
   }
 
   return sdBox(p0, vec3(CUBE_SIZE)) - ROUNDNESS;
@@ -198,12 +212,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = 2.0 * (fragCoord - 0.5 * iResolution.xy) / iResolution.y;
   AlternatingTime at = alternating_time(iTime);
 
+
+  float scale = 1.0 + 0.6 * sin(iTime * 0.2 + PI);
+  uv *= scale;
+
   if (!at.which)
   {
     uv.xy = -uv.xy;
     uv.y += 2.0 * HEX_SIDE * CUBE_SIZE;
   }
-
   // TODO tile the pattern by the cube width horizontally and 3*hex_side vertically
   float cube_width = RT2 * 2.0 * CUBE_SIZE;
   uv.x = mod(uv.x + cube_width * 0.5, cube_width) - cube_width * 0.5;
