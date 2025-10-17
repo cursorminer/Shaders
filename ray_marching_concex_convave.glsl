@@ -3,7 +3,7 @@
 #define SURFACE_DIST 0.001
 #define PI 3.14159265359
 #define CYCLE_TIME 1.8
-#define CUBE_SIZE 0.25
+#define CUBE_SIZE 0.1
 #define RT2 1.41421356237
 #define ROUNDNESS 0.001
 #define ROTATION_ON 1
@@ -101,14 +101,12 @@ float scene_cube(vec3 p0, float time) {
   return sdBox(p0, vec3(CUBE_SIZE)) - ROUNDNESS;
 }
 
-ObjData scene(vec3 p0) {
-  AlternatingTime at = alternating_time(iTime);
-  float cube_time = at.timeA;
-
-  int oid = -1;
-
-//   float scale = 0.2;
-//   p0.xy = fract(p0.xy / scale + 0.5) - 0.5;
+float six_cubes(vec3 p0, float cube_time)
+{
+  if (length(p0 - vec3(0.0, 0.0, 1.0)) < 0.01)
+  {
+    return MAX_DIST;
+  }
   vec3 vec_to_next_cube = vec3(RT2 * CUBE_SIZE, 3.0 * HEX_SIDE * CUBE_SIZE, 0.0);
   float d0 = scene_cube(p0, cube_time);
   float d1 = scene_cube(p0 - vec_to_next_cube, cube_time);
@@ -116,22 +114,46 @@ ObjData scene(vec3 p0) {
   vec_to_next_cube.x *= -1.0;
   float d3 = scene_cube(p0 - vec_to_next_cube, cube_time);
   float d4 = scene_cube(p0 + vec_to_next_cube, cube_time);
+  // do the left and right ones just in case
+  vec_to_next_cube = vec3(2.0 * RT2 * CUBE_SIZE, 0.0, 0.0);
+  float d5 = scene_cube(p0 - vec_to_next_cube, cube_time);
+  float d6 = scene_cube(p0 + vec_to_next_cube, cube_time);
 
   float d = min(d0, d1);
   d = min(d, d2);
   d = min(d, d3);
   d = min(d, d4);
+  d = min(d, d5);
+  d = min(d, d6);
+  return d;
+}
+
+ObjData scene(vec3 p0, AlternatingTime at) {
+  int oid = -1;
+  float d = MAX_DIST;
+
+  if (at.which)
+  //if (true)
+  {
+    oid = 1;
+     d = six_cubes(p0, at.timeA);
+  }
+  else
+  {
+    vec3 vec_to_concave_point = vec3(0.0, RT2 * CUBE_SIZE, 0.0);
+     d = six_cubes(-p0 + vec_to_concave_point, at.timeB);
+  }
 
   return ObjData(d, oid);
 }
 
-ObjData raymarch(vec3 ro, vec3 rd) {
+ObjData raymarch(vec3 ro, vec3 rd, AlternatingTime at) {
   float dO = 0.0;
   ObjData scene_result = ObjData(MAX_DIST, -1);
 
   for (int i = 0; i < MAX_STEPS; i++) {
     vec3 p = ro + rd * dO;
-    scene_result = scene(p);
+    scene_result = scene(p, at);
     float dS = scene_result.d;
 
     dO += dS;
@@ -144,24 +166,25 @@ ObjData raymarch(vec3 ro, vec3 rd) {
   return scene_result;
 }
 
-vec3 getNormal(vec3 p) {
+vec3 getNormal(vec3 p, AlternatingTime at) {
   // very small diff because otherwise joins of rhombuses look pixelly
   vec2 e = vec2(.00001, 0);
 
   vec3 n =
-      scene(p).d - vec3(scene(p - e.xyy).d, scene(p - e.yxy).d, scene(p - e.yyx).d);
+      scene(p, at).d - vec3(scene(p - e.xyy, at).d, scene(p - e.yxy, at).d, scene(p - e.yyx, at).d);
 
   return normalize(n);
 }
 
-vec3 lightingForNormal(vec3 normal) {
+vec3 lightingForNormal(vec3 normal, AlternatingTime at) {
   vec3 lightDirection1 = normalize(vec3(1.0, 2.0, 1.2));
-  // the direction TO the light from the point on the surface
-  // (-ve z means the light is shining TOWARD the surface from the front)
+  if (at.which)
+  {
+    // flip the light in both x and y
+    lightDirection1 = normalize(vec3(-1.0, -2.0, 1.2));
+  }
 
   float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
-
-  // assume white light
   return diffuseDot * vec3(1.0);
 }
 
@@ -180,15 +203,17 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec3 ro = vec3(uv, 1.0);
   vec3 rd = normalize(vec3(0.0, 0.0, -1.0));
 
-  ObjData raymarchData = raymarch(ro, rd);
+  AlternatingTime at = alternating_time(iTime);
+
+  ObjData raymarchData = raymarch(ro, rd, at);
   vec3 p = ro + rd * raymarchData.d;
 
   vec3 color = vec3(0.01);
 
 
   if (raymarchData.d < MAX_DIST) {
-    vec3 normal = getNormal(p);
-    color = vec3(1.0) * lightingForNormal(normal);
+    vec3 normal = getNormal(p, at);
+    color = vec3(1.0) * lightingForNormal(normal, at);
   }
 
   fragColor = vec4(color, 1.0);
