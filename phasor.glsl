@@ -1,3 +1,5 @@
+precision highp float;
+
 #define MAX_STEPS 200
 #define MAX_DIST 240.0
 #define SURFACE_DIST 0.01
@@ -7,10 +9,10 @@
 #define x_speed 0.3
 #define z_speed 0.0
 #define TIME_AXIS_SPEED 8.0 // how far the z axis moves per second
-#define CYLINDER_RADIUS 0.07
+#define CYLINDER_RADIUS 0.08
 const float SAMPLING_PERIOD = 0.125; // how often a new arrow (sample) is generated
-const float FREQUENCY = 0.25; // 0.5Hz
-const float ANGULAR_FREQUENCY = 2.0 * PI * FREQUENCY;
+const float FREQUENCY = 0.3;
+const float ANG_FREQUENCY = 2.0 * PI * FREQUENCY; // 0.5Hz
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -76,45 +78,27 @@ float mirror_repeat(float x, float m1, float m2)
 float sdArrow(vec3 p)
 {
   float dA = sdCylinder(p, CYLINDER_RADIUS, AMPLITUDE);
-  //p.y -= AMPLITUDE;
-  //float dC = sdCone(p, CYLINDER_RADIUS * 1.8, AMPLITUDE * 0.3);
-  //return min(dA, dC);
-  return dA;
-}
-
-struct Complex
-{
-  float im;
-  float re;
-};
-
-// complex multiplication
-Complex cmult(Complex a, Complex b)
-{
-  return Complex(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re); 
+  p.y -= AMPLITUDE;
+  float dC = sdCone(p, CYLINDER_RADIUS * 1.8, AMPLITUDE * 0.3);
+  return min(dA, dC);
 }
 
 float scene(vec3 p0) {
+    float t = iTime;
     // rotate the scene
-    p0 *= rotationMatrix(0.5 * sin(iTime * x_speed), vec3(0.0, 1.0, 0.0));
-    p0 *= rotationMatrix(iTime * z_speed, vec3(0.0, 0.0, 1.0));
+    p0 *= rotationMatrix(0.5 * sin(t * x_speed), vec3(0.0, 1.0, 0.0));
+    p0 *= rotationMatrix(t * z_speed, vec3(0.0, 0.0, 1.0));
 
     // the time axis
     float d_time = max(-p0.z, length(p0.xy)) - CYLINDER_RADIUS;
 
-    float angle = iTime * ANGULAR_FREQUENCY - PI * 0.7;
-    float s = sin(angle);
-    float c = cos(angle);
+    float fudge = 0.4; // no idea 
+    float angle = t * ANG_FREQUENCY + fudge;
+    float sa = sin(angle);
+    float ca = cos(angle);
     vec3 pPhasor = p0;
-    pPhasor.xy *= mat2(c, -s, s, c);
+    pPhasor.xy *= mat2(ca, -sa, sa, ca);
     float d_phasor = sdArrow(pPhasor);
-    // the projection on the x
-    //d_phasor = min(d_phasor, sdArrow(p0, vec3(0.0), vec3(cos(angle) * AMPLITUDE, 0.0, 0.0)));
-
-    // arrows
-
-    // z axis moves forward by iTime
-    vec3 p_moving = p0;
 
     // sampling z is the distance in z coord per sample
     float dArrows = MAX_DIST;
@@ -122,26 +106,26 @@ float scene(vec3 p0) {
     // repeating coordinates every wave length 
     // i.e. TIME_AXIS_SPEED / FREQUENCY
     float repeat_distance = TIME_AXIS_SPEED / FREQUENCY;
-    p_moving.z -= repeat_distance * fract(iTime * FREQUENCY);
+    vec3 p_moving = p0;
+    p_moving.z -= repeat_distance * fract(t * FREQUENCY);
     p_moving.z = repeat_distance * fract(p_moving.z / repeat_distance);
 
     // now we draw a complete cycle of arrows
-
-    // precompute a complex 
-    Complex phasor = Complex(1.0, 0.0);
-    Complex phase_mult = Complex(cos(ANGULAR_FREQUENCY), sin(ANGULAR_FREQUENCY));
     int num_samples_per_cycle = int(1.0 / (SAMPLING_PERIOD * FREQUENCY));
     float dA = MAX_DIST;
+
+    vec3 pArrow = p_moving;
+    float angle_per_sample = -2.0 * PI / float(num_samples_per_cycle);
+    float z_per_sample = repeat_distance / float(num_samples_per_cycle) ;
+    float s = sin(angle_per_sample);
+    float c = cos(angle_per_sample);
+    mat2 rot_per_sample = mat2(c, -s, s, c);
+
     for (int i = 0; i < num_samples_per_cycle + 1; i++)
     {
-      float angle_bar = -2.0 * PI * float(i) / float(num_samples_per_cycle);
-      float z = repeat_distance * float(i) / float(num_samples_per_cycle) ;
-
-      Complex complex_xy = Complex(p_moving.x, p_moving.y);
-      Complex rot = cmult(phasor, complex_xy);
-      dA = min(dA, sdArrow( vec3(rot.re, rot.im, p_moving.z)));
-
-      phasor = cmult(phasor, phase_mult);
+      dA = min(dA, sdArrow(pArrow));
+      pArrow.xy *= rot_per_sample;
+      pArrow.z -= z_per_sample;
     }
 
     dArrows = max(-p0.z, dA);
@@ -201,11 +185,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
 
-  vec3 color = vec3(0.01);
+  vec3 color = vec3(0.3);
 
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
-    vec3 lightDirection1 = normalize(vec3(2.0, 1.8, 0.0));
+    vec3 lightDirection1 = normalize(vec3(4.0, 1.5, 0.0));
 
     float diffuseDot = dot(normal, lightDirection1) * 0.5 + 0.5;
     float diffuseMax = max(0.0, dot(normal, lightDirection1));
