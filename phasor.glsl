@@ -10,6 +10,7 @@
 #define CYLINDER_RADIUS 0.07
 const float SAMPLING_PERIOD = 0.125; // how often a new arrow (sample) is generated
 const float FREQUENCY = 0.25; // 0.5Hz
+const float ANGULAR_FREQUENCY = 2.0 * PI * FREQUENCY;
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -81,6 +82,18 @@ float sdArrow(vec3 p)
   return dA;
 }
 
+struct Complex
+{
+  float im;
+  float re;
+};
+
+// complex multiplication
+Complex cmult(Complex a, Complex b)
+{
+  return Complex(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re); 
+}
+
 float scene(vec3 p0) {
     // rotate the scene
     p0 *= rotationMatrix(0.5 * sin(iTime * x_speed), vec3(0.0, 1.0, 0.0));
@@ -89,7 +102,7 @@ float scene(vec3 p0) {
     // the time axis
     float d_time = max(-p0.z, length(p0.xy)) - CYLINDER_RADIUS;
 
-    float angle = 2.0 * PI * iTime * FREQUENCY - PI * 0.7;
+    float angle = iTime * ANGULAR_FREQUENCY - PI * 0.7;
     float s = sin(angle);
     float c = cos(angle);
     vec3 pPhasor = p0;
@@ -113,6 +126,10 @@ float scene(vec3 p0) {
     p_moving.z = repeat_distance * fract(p_moving.z / repeat_distance);
 
     // now we draw a complete cycle of arrows
+
+    // precompute a complex 
+    Complex phasor = Complex(1.0, 0.0);
+    Complex phase_mult = Complex(cos(ANGULAR_FREQUENCY), sin(ANGULAR_FREQUENCY));
     int num_samples_per_cycle = int(1.0 / (SAMPLING_PERIOD * FREQUENCY));
     float dA = MAX_DIST;
     for (int i = 0; i < num_samples_per_cycle + 1; i++)
@@ -120,12 +137,11 @@ float scene(vec3 p0) {
       float angle_bar = -2.0 * PI * float(i) / float(num_samples_per_cycle);
       float z = repeat_distance * float(i) / float(num_samples_per_cycle) ;
 
-      vec3 pArrow = p_moving;
-      float s = sin(angle_bar);
-      float c = cos(angle_bar);
-      pArrow.xy *= mat2(c, -s, s, c);
-      pArrow.z -= z;
-      dA = min(dA, sdArrow(pArrow));
+      Complex complex_xy = Complex(p_moving.x, p_moving.y);
+      Complex rot = cmult(phasor, complex_xy);
+      dA = min(dA, sdArrow( vec3(rot.re, rot.im, p_moving.z)));
+
+      phasor = cmult(phasor, phase_mult);
     }
 
     dArrows = max(-p0.z, dA);
