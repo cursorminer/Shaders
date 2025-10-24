@@ -11,7 +11,7 @@ precision highp float;
 #define TIME_AXIS_SPEED 8.0 // how far the z axis moves per second
 #define CYLINDER_RADIUS 0.08
 const float SAMPLING_PERIOD = 0.125; // how often a new arrow (sample) is generated
-const float FREQUENCY = 0.3;
+const float FREQUENCY = 0.5;
 const float ANG_FREQUENCY = 2.0 * PI * FREQUENCY; // 0.5Hz
 
 float sdSphere(vec3 p, float radius) {
@@ -85,15 +85,18 @@ float sdArrow(vec3 p)
 
 float scene(vec3 p0) {
     float t = iTime;
+
+    float phase = fract(t * FREQUENCY);
+
     // rotate the scene
-    p0 *= rotationMatrix(0.5 * sin(t * x_speed), vec3(0.0, 1.0, 0.0));
+    p0 *= rotationMatrix(0.9 * sin(t * x_speed), vec3(0.0, 1.0, 0.0));
     p0 *= rotationMatrix(t * z_speed, vec3(0.0, 0.0, 1.0));
 
     // the time axis
     float d_time = max(-p0.z, length(p0.xy)) - CYLINDER_RADIUS;
 
     float fudge = 0.4; // no idea 
-    float angle = t * ANG_FREQUENCY + fudge;
+    float angle = phase * 2.0 * PI;
     float sa = sin(angle);
     float ca = cos(angle);
     vec3 pPhasor = p0;
@@ -107,7 +110,7 @@ float scene(vec3 p0) {
     // i.e. TIME_AXIS_SPEED / FREQUENCY
     float repeat_distance = TIME_AXIS_SPEED / FREQUENCY;
     vec3 p_moving = p0;
-    p_moving.z -= repeat_distance * fract(t * FREQUENCY);
+    p_moving.z -= repeat_distance * phase;
     p_moving.z = repeat_distance * fract(p_moving.z / repeat_distance);
 
     // now we draw a complete cycle of arrows
@@ -177,7 +180,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.2, 3.0, -10.0);
+  vec3 ro = vec3(-2.0, 2.0, -8.0);
   vec3 rd = normalize(vec3(uv, 1.0)); // +z is into screen 
   // rotate down slightly
   rd *= rotationMatrix(0.3, vec3(1.0, 0.0, 0.0));
@@ -198,7 +201,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 lightColor1 = vec3(1.0, 1.0, 1.0);
 
     // TODO only do the shadows if we are not 
-    float shadow = softShadows(p, lightDirection1, 0.03, 80.0, 18.0);
+    float shadow = softShadows(p, lightDirection1, 0.03, 80.0, 48.0);
 
     color = lightColor1 * diffuseMix * (0.5 + 0.5 * shadow);
   }
