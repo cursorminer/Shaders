@@ -13,7 +13,7 @@
 #define ROUNDNESS 0.004
 
 const float SAMPLING_PERIOD = 0.125; // how often a new arrow (sample) is generated
-const float FREQUENCY = 0.25;
+const float FREQUENCY = 0.3333333;
 const float ANG_FREQUENCY = 2.0 * PI * FREQUENCY; // 0.5Hz
 const float repeat_distance = TIME_AXIS_SPEED / FREQUENCY;
 
@@ -46,26 +46,6 @@ float sdCone(vec3 p, float r, float h)
   return length(p - pmid) - r_taper;
 }
 
-float smoothmin(float a, float b, float k) {
-  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);
-  return mix(b, a, h) - k * h * (1.0 - h);
-}
-
-// mirror around a plane
-vec3 mirror_plane(vec3 p, vec3 normal, float d) {
-  float dist = dot(p, normal) + d;// distance from the point to the plane
-  return p - abs(2.0 * dist * normal);
-}
-
-// repeating mirror function:
-// with 2 mirrors at m1 and m2
-float mirror_repeat(float x, float m1, float m2) 
-{
-  float ph = fract((x - m1) / (2.0 * (m2 - m1)));
-  return min(ph, 1.0 - ph) * 2.0 * (m2 - m1);
-}
-
-// draw an arrow from p1 to p2
 float sdArrow(vec3 p)
 {
   float dA = sdCylinder(p, CYLINDER_RADIUS, AMPLITUDE);
@@ -77,7 +57,6 @@ float sdArrow(vec3 p)
 float scene(vec3 p0) {
     float t = iTime;
     
-    // rotate the scene
     float d_front = -p0.z;
     float d_bounding = max(d_front, length(p0.xy)) - AMPLITUDE * 1.6;
     float d_plane = p0.y + AMPLITUDE + 0.5;
@@ -163,11 +142,11 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.0, 0.0, -7.0);
+  vec3 ro = vec3(-1.0, 0.0, -7.0);
   vec3 rd = normalize(vec3(uv, 1.0)); // +z is into screen 
 
   float view_move = softsquare(fract(iTime * 0.05), 0.4, 0.5);
-  float elevation = -2.05 * view_move;
+  float elevation = -2.0942 * view_move;
   ro.z -= view_move * 25.0;
   ro = rot(ro, vec3(INVRT3,-INVRT3,INVRT3), elevation);
   rd = rot(rd, vec3(INVRT3,-INVRT3,INVRT3), elevation);
