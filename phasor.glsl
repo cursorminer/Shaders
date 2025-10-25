@@ -1,36 +1,28 @@
-precision highp float;
-
 #define MAX_STEPS 200
-#define MAX_DIST 240.0
+#define MAX_DIST 200.0
 #define SURFACE_DIST 0.01
 #define AMPLITUDE 2.5
 #define PI 3.151926535
+#define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A) )
 
 #define x_speed 0.3
-#define z_speed 0.0
 #define TIME_AXIS_SPEED 8.0 // how far the z axis moves per second
-#define CYLINDER_RADIUS 0.08
-const float SAMPLING_PERIOD = 0.125; // how often a new arrow (sample) is generated
+#define CYLINDER_RADIUS 0.06
+#define ROUNDNESS 0.004
+
+const float SAMPLING_PERIOD = 0.25; // how often a new arrow (sample) is generated
 const float FREQUENCY = 0.5;
 const float ANG_FREQUENCY = 2.0 * PI * FREQUENCY; // 0.5Hz
+const float repeat_distance = TIME_AXIS_SPEED / FREQUENCY;
 
-float sdSphere(vec3 p, float radius) {
-  return length(p) - radius;
-}
+const int num_samples_per_cycle = int(1.0 / (SAMPLING_PERIOD * FREQUENCY));
+const float z_per_sample = repeat_distance / float(num_samples_per_cycle) ;
+const float angle_per_sample = -2.0 * PI / float(num_samples_per_cycle);
+const float s = sin(angle_per_sample);
+const float c = cos(angle_per_sample);
+const  mat2 rot_per_sample = mat2(c, -s, s, c);
 
-float sdBox( vec3 p, vec3 b )
-{
-  vec3 q = abs(p) - b;
-  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0);
-}
-
-float sdRoundBox( vec3 p, vec3 b, float r )
-{
-  vec3 q = abs(p) - b + r;
-  return length(max(q,0.0)) + min(max(q.x,max(q.y,q.z)),0.0) - r;
-}
-
-// rounded cylinder capsule
+// rounded cylinder capsule pointing up
 float sdCylinder( vec3 p, float r, float h )
 {
   vec3 pmid = vec3(0.0, min(h, abs(p.y)), 0.0);
@@ -56,16 +48,6 @@ vec3 mirror_plane(vec3 p, vec3 normal, float d) {
   return p - abs(2.0 * dist * normal);
 }
 
-mat3 rotationMatrix(float angle, vec3 axis) {
-  float c = cos(angle);
-  float s = sin(angle);
-  float oc = 1.0 - c;
-
-  return mat3(oc * axis.x * axis.x + c, oc * axis.x * axis.y - s * axis.z, oc * axis.x * axis.z + s * axis.y,
-              oc * axis.x * axis.y + s * axis.z, oc * axis.y * axis.y + c, oc * axis.y * axis.z - s * axis.x,
-              oc * axis.x * axis.z - s * axis.y, oc * axis.y * axis.z + s * axis.x, oc * axis.z * axis.z + c);
-}
-
 // repeating mirror function:
 // with 2 mirrors at m1 and m2
 float mirror_repeat(float x, float m1, float m2) 
@@ -80,22 +62,29 @@ float sdArrow(vec3 p)
   float dA = sdCylinder(p, CYLINDER_RADIUS, AMPLITUDE);
   p.y -= AMPLITUDE;
   float dC = sdCone(p, CYLINDER_RADIUS * 1.8, AMPLITUDE * 0.3);
-  return min(dA, dC);
+  return min(dA, dC) * 0.7 - ROUNDNESS;
 }
 
 float scene(vec3 p0) {
     float t = iTime;
-
-    float phase = fract(t * FREQUENCY);
-
+    
     // rotate the scene
-    p0 *= rotationMatrix(0.9 * sin(t * x_speed), vec3(0.0, 1.0, 0.0));
-    p0 *= rotationMatrix(t * z_speed, vec3(0.0, 0.0, 1.0));
+    float d_front = -p0.z;
+    float d_bounding = max(d_front, length(p0.xy)) - AMPLITUDE * 1.6;
+    float d_plane = p0.y + AMPLITUDE + 0.5;
+    if (d_bounding > 0.0)
+    {
+      return min(d_bounding + 0.4, d_plane);
+    }
+
+    float d_time = max(d_front, length(p0.xy)) - CYLINDER_RADIUS;
 
     // the time axis
-    float d_time = max(-p0.z, length(p0.xy)) - CYLINDER_RADIUS;
 
-    float fudge = 0.4; // no idea 
+    // TODO extract this to top of main
+    float phase = fract(t * FREQUENCY);
+
+    // TODO extract this to top of main
     float angle = phase * 2.0 * PI;
     float sa = sin(angle);
     float ca = cos(angle);
@@ -103,38 +92,23 @@ float scene(vec3 p0) {
     pPhasor.xy *= mat2(ca, -sa, sa, ca);
     float d_phasor = sdArrow(pPhasor);
 
-    // sampling z is the distance in z coord per sample
-    float dArrows = MAX_DIST;
-
-    // repeating coordinates every wave length 
-    // i.e. TIME_AXIS_SPEED / FREQUENCY
-    float repeat_distance = TIME_AXIS_SPEED / FREQUENCY;
     vec3 p_moving = p0;
     p_moving.z -= repeat_distance * phase;
-    p_moving.z = repeat_distance * fract(p_moving.z / repeat_distance);
+    p_moving.z = repeat_distance * fract(p_moving.z / repeat_distance) + z_per_sample * 0.1;
 
     // now we draw a complete cycle of arrows
-    int num_samples_per_cycle = int(1.0 / (SAMPLING_PERIOD * FREQUENCY));
     float dA = MAX_DIST;
-
     vec3 pArrow = p_moving;
-    float angle_per_sample = -2.0 * PI / float(num_samples_per_cycle);
-    float z_per_sample = repeat_distance / float(num_samples_per_cycle) ;
-    float s = sin(angle_per_sample);
-    float c = cos(angle_per_sample);
-    mat2 rot_per_sample = mat2(c, -s, s, c);
-
-    for (int i = 0; i < num_samples_per_cycle + 1; i++)
+    for (int i = 0; i < num_samples_per_cycle; i++)
     {
-      dA = min(dA, sdArrow(pArrow));
       pArrow.xy *= rot_per_sample;
       pArrow.z -= z_per_sample;
+      dA = min(dA, sdArrow(pArrow));
     }
 
-    dArrows = max(-p0.z, dA);
+    dA = max(-p0.z, dA);
 
-    float d_plane = p0.y + AMPLITUDE + 0.5;
-    return min(d_plane , min(dArrows, min(d_time, d_phasor)));
+    return min(d_plane , min(dA, min(d_time, d_phasor)));
 }
 
 float raymarch(vec3 ro, vec3 rd) {
@@ -154,7 +128,7 @@ float raymarch(vec3 ro, vec3 rd) {
 }
 
 vec3 getNormal(vec3 p) {
-  vec2 e = vec2(.00001, 0);
+  vec2 e = vec2(SURFACE_DIST, 0);
 
   vec3 n =
       scene(p) - vec3(scene(p - e.xyy), scene(p - e.yxy), scene(p - e.yyx));
@@ -165,7 +139,7 @@ vec3 getNormal(vec3 p) {
 float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
   float resultingShadowColor = 1.0;
   float t = mint;
-  for (int i = 0; i < 100 && t < maxt; i++) {
+  for (int i = 0; i < 40 && t < maxt; i++) {
     float h = scene(ro + rd * t);
     if (h < 0.0001)
       return 0.0;
@@ -183,7 +157,8 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec3 ro = vec3(-2.0, 2.0, -8.0);
   vec3 rd = normalize(vec3(uv, 1.0)); // +z is into screen 
   // rotate down slightly
-  rd *= rotationMatrix(0.3, vec3(1.0, 0.0, 0.0));
+  // TODO use 2D matrix?
+  rd = rot(rd, vec3(1.0, 0.0, 0.0), -0.3);
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
@@ -200,7 +175,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     vec3 lightColor1 = vec3(1.0, 1.0, 1.0);
 
-    // TODO only do the shadows if we are not 
     float shadow = softShadows(p, lightDirection1, 0.03, 80.0, 48.0);
 
     color = lightColor1 * diffuseMix * (0.5 + 0.5 * shadow);
