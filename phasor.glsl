@@ -1,17 +1,19 @@
-#define MAX_STEPS 200
+#define MAX_STEPS 400
 #define MAX_DIST 200.0
-#define SURFACE_DIST 0.01
+#define SURFACE_DIST 0.001
 #define AMPLITUDE 2.5
 #define PI 3.151926535
-#define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A) )
+#define INVRT2 0.7071067811865475
+#define INVRT3 0.5773502691896258
+#define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
 
 #define x_speed 0.3
 #define TIME_AXIS_SPEED 8.0 // how far the z axis moves per second
 #define CYLINDER_RADIUS 0.06
 #define ROUNDNESS 0.004
 
-const float SAMPLING_PERIOD = 0.25; // how often a new arrow (sample) is generated
-const float FREQUENCY = 0.5;
+const float SAMPLING_PERIOD = 0.125; // how often a new arrow (sample) is generated
+const float FREQUENCY = 0.25;
 const float ANG_FREQUENCY = 2.0 * PI * FREQUENCY; // 0.5Hz
 const float repeat_distance = TIME_AXIS_SPEED / FREQUENCY;
 
@@ -21,6 +23,13 @@ const float angle_per_sample = -2.0 * PI / float(num_samples_per_cycle);
 const float s = sin(angle_per_sample);
 const float c = cos(angle_per_sample);
 const  mat2 rot_per_sample = mat2(c, -s, s, c);
+
+float softsquare(in float phase, in float smoothness, in float pw)
+{
+    float s1 = smoothstep(0.0, smoothness, phase);
+    float s2 = smoothstep(pw, pw + smoothness, phase);
+    return s1 - s2;
+}
 
 // rounded cylinder capsule pointing up
 float sdCylinder( vec3 p, float r, float h )
@@ -139,9 +148,9 @@ vec3 getNormal(vec3 p) {
 float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
   float resultingShadowColor = 1.0;
   float t = mint;
-  for (int i = 0; i < 40 && t < maxt; i++) {
+  for (int i = 0; i < 60 && t < maxt; i++) {
     float h = scene(ro + rd * t);
-    if (h < 0.0001)
+    if (h < SURFACE_DIST)
       return 0.0;
     resultingShadowColor = min(resultingShadowColor, k * h / t);
     t += h;
@@ -154,11 +163,15 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(-2.0, 2.0, -8.0);
+  vec3 ro = vec3(0.0, 0.0, -7.0);
   vec3 rd = normalize(vec3(uv, 1.0)); // +z is into screen 
-  // rotate down slightly
-  // TODO use 2D matrix?
-  rd = rot(rd, vec3(1.0, 0.0, 0.0), -0.3);
+
+  float view_move = softsquare(fract(iTime * 0.05), 0.4, 0.5);
+  float elevation = -2.05 * view_move;
+  ro.z -= view_move * 25.0;
+  ro = rot(ro, vec3(INVRT3,-INVRT3,INVRT3), elevation);
+  rd = rot(rd, vec3(INVRT3,-INVRT3,INVRT3), elevation);
+  ro.xz -= view_move * vec2(0.0, -13.0);
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
@@ -175,7 +188,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     vec3 lightColor1 = vec3(1.0, 1.0, 1.0);
 
-    float shadow = softShadows(p, lightDirection1, 0.03, 80.0, 48.0);
+    float shadow = softShadows(p, lightDirection1, 0.03, 80.0, 45.0);
 
     color = lightColor1 * diffuseMix * (0.5 + 0.5 * shadow);
   }
