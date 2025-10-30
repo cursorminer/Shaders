@@ -6,6 +6,8 @@
 #define MAX_STEPS 500
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.0001
+#define INVRT3 0.5773502691896258
+#define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -222,8 +224,10 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.0, 0.0, 9.0);
+  vec3 ro = vec3(0.0, 0.0, 12.0);
   vec3 rd = normalize(vec3(uv, -1.0));
+  ro = rot(ro, vec3(0.0, 1.0, 0.0), sin(iTime * 0.1));
+  rd = rot(rd, vec3(0.0, 1.0, 0.0), sin(iTime * 0.1));
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
@@ -247,7 +251,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     float shadows = softShadows(p, lightDirection, 0.1, 10.0, 20.0);
 
     // Combine diffuse and specular
-    vec3 diffuseComponent = marbleColor * diffuseMix * shadows;
+    vec3 diffuseComponent = marbleColor * diffuseMix * (0.05 + 0.8 * shadows);
     vec3 specularComponent = vec3(1.0, 0.95, 0.9) * blinnSpecular * shadows;
     
     color = diffuseComponent + specularComponent * 0.8; // Control specular intensity
