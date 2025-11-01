@@ -9,6 +9,8 @@
 #define z_rot 0.35
 #define y_rot -2.3
 
+#define ball_size 0.1
+
 #define plane_height -2.0
 
 #define MAX_STEPS 500
@@ -18,19 +20,39 @@
 #define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
 
 // useful quantities for tetrahedrons
-const float h2 = sqrt(3.0) / 2.0; // height of a eq tri side 1
-const float h3 = sqrt(2.0/3.0); // height of a tet side 1
-const float r2 = 2.0 * h2 / 3.0; // distance from center of eqtri to corner
-const float r2e = h2 / 3.0; // distance from center of eqtri to center of edge
-const float r3 = 2.0 * h3 / 3.0; // distance from origin to corner of tet
-const float r3e = h3 / 3.0; // distance of origin of tet to center of face
+// the distance to the corner from origin is 1
+const float s = sqrt(27.0/8.0); // side length
+const float r2 = 3.0/(2.0 * sqrt(2.0)); // distance from center of fact to center of edge
+const float r2e = 3.0/(4.0 * sqrt(2.0)); // dist from origin to center of face
 
 // coorinates for corners of tetrahedron ceneterd at 0,0,0
 // c0 points along x axis
-const vec3 c0 = vec3(r3, 0.0, 0.0);
-const vec3 c1 = vec3(-r3e, 0.0, r2);
-const vec3 c2 = vec3(-r3e, 0.5, -r2e);
-const vec3 c3 = vec3(-r3e, -0.5, -r2e);
+const vec3 c0 = vec3(1.0, 0.0, 0.0);
+const vec3 c1 = vec3(-0.5, 0.0, r2);
+const vec3 c2 = vec3(-0.5, s * 0.5, -r2e);
+const vec3 c3 = vec3(-0.5, s * -0.5, -r2e);
+
+// rotate 120 degrees around x axis
+const float c60 = 0.5;
+const float s60 = sqrt(3.0) / 2.0;
+const mat3 M60x = mat3(1.0, 0.0, 0.0,
+                     0.0, c60, -s60,
+                     0.0, s60,   c60);
+const mat3 M60xInv = mat3(1.0, 0.0, 0.0,
+                          0.0, c60,   s60,
+                          0.0, -s60,   c60);
+const mat3 M120x = mat3(1.0, 0.0, 0.0,
+                     0.0, -c60, -s60,
+                     0.0, s60,  -c60);
+
+const float c30 = sqrt(3.0) / 2.0;
+const float s30 = 0.5;
+const mat3 M30x = mat3(1.0, 0.0, 0.0,
+                     0.0, c30, -s30,
+                     0.0, s30,   c30);
+const mat3 M30xInv = mat3(1.0, 0.0, 0.0,
+                          0.0,  c30,   s30,
+                          0.0, -s30,  c30);
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -57,6 +79,14 @@ float sdEdge(in vec3 p, in vec3 start, in vec3 end)
     return sign * length(p - proj);
 }
 
+// IQ capsule between two points
+float sdCapsule( vec3 p, vec3 a, vec3 b, float r )
+{
+  vec3 pa = p - a, ba = b - a;
+  float h = clamp( dot(pa,ba)/dot(ba,ba), 0.0, 1.0 );
+  return length( pa - ba*h ) - r;
+}
+
 vec2 rotate2D(vec2 uv, float s, float c)
 {
     return mat2(c, -s, s, c) * uv;
@@ -81,17 +111,34 @@ mat3 rotationMatrix(float angle, vec3 axis) {
 float scene(vec3 p) {
     float d = MAX_DIST;
 
+
     float d_plane = p.y - plane_height;
 
-    p *= rotationMatrix(iTime * x_slow_spin, vec3(0.0, 1.0, 0.0));
-    p *= rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
+    // p *= rotationMatrix(iTime * x_slow_spin, vec3(0.0, 1.0, 0.0));
+    // p *= rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
 
-    float d_sphere_0 = sdSphere(p - c0, 0.2);
-    float d_sphere_1 = sdSphere(p - c1, 0.2);
-    float d_sphere_2 = sdSphere(p - c2, 0.2);
-    float d_sphere_3 = sdSphere(p - c3, 0.2);
+    p *= 0.5;
+
+    p = M30x * p;
+    p.z = abs(p.z);
+    p = M30xInv * p;
+    // create the first triangle
+    p = M30xInv * p;
+    p.z = abs(p.z);
+    p = M30x * p;
+    //p = M60xInv * p;
+
+    float d_sphere_0 = sdSphere(p - c0, ball_size);
+    float d_sphere_1 = sdSphere(p - c1, ball_size);
+    float d_sphere_2 = sdSphere(p - c2, ball_size);
+    float d_sphere_3 = sdSphere(p - c3, ball_size);
     float d_sphere = min(min(d_sphere_0, d_sphere_1), min(d_sphere_2, d_sphere_3));
-    return min(d_plane, d_sphere);
+    
+    float d_edge = sdCapsule(p, c0, c1, ball_size * 0.5);
+    float d_inner = sdCapsule(p, vec3(0.0), c0, ball_size * 0.5);
+
+
+    return min(min(min(d_plane, d_sphere), d_edge), d_inner) * 2.0;
 }
 
 float raymarch(vec3 ro, vec3 rd) {
@@ -212,7 +259,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
-    vec3 lightPosition = vec3(2.0, 6.0, 7.0);
+    vec3 lightPosition = vec3(0.0, 600.0, 0.0);
     vec3 lightDirection = normalize(lightPosition - p);
     vec3 viewDirection = normalize(ro - p);
 
