@@ -1,13 +1,32 @@
 #define PI 3.14159265
+#define TAU 6.28318530718
 
-#define x_speed 0.51
-#define z_speed 0.332
-#define y_speed 0.632
+#define x_slow_spin 0.14
+#define z_slow_spin 0.2
+
+#define fold_on true
+#define x_rot 0.157
+#define z_rot 0.35
+#define y_rot -2.3
+
+#define plane_height -2.0
+
 #define MAX_STEPS 500
 #define MAX_DIST 140.0
 #define SURFACE_DIST 0.0001
 #define INVRT3 0.5773502691896258
 #define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
+
+// IQ sdf
+float sdBoxFrame( vec3 p, vec3 b, float e )
+{
+       p = abs(p  )-b;
+  vec3 q = abs(p+e)-e;
+  return min(min(
+      length(max(vec3(p.x,q.y,q.z),0.0))+min(max(p.x,max(q.y,q.z)),0.0),
+      length(max(vec3(q.x,p.y,q.z),0.0))+min(max(q.x,max(p.y,q.z)),0.0)),
+      length(max(vec3(q.x,q.y,p.z),0.0))+min(max(q.x,max(q.y,p.z)),0.0));
+}
 
 float sdSphere(vec3 p, float radius) {
   return length(p) - radius;
@@ -66,7 +85,7 @@ vec2 symmetrize(vec2 uv, float angle)
     float s = sin(angle);
     float c = cos(angle);
 
-    for(float a = angle; a < 2.0 * PI; a += angle)
+    for(float a = angle; a < TAU; a += angle)
     {
         uv = rotate2D(uv, s, c);
         uv.y = abs(uv.y);
@@ -96,28 +115,54 @@ mat3 rotationMatrix(float angle, vec3 axis) {
               oc * axis.x * axis.z - s * axis.y, oc * axis.y * axis.z + s * axis.x, oc * axis.z * axis.z + c);
 }
 
+vec3 fold_space(vec3 p)
+{
+    if (!fold_on)
+      return p;
+    p *= rotationMatrix(iTime * x_slow_spin, vec3(0.0, 1.0, 0.0));
+    p *= rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
+
+    p *= rotationMatrix(TAU * y_rot, vec3(1.0, 0.0, 0.0));
+    p.xy = symmetrize(p.xy, TAU / 2.0);
+    p.yz = symmetrize(p.yz, TAU / 6.0);
+    p.xy = symmetrize(p.xy, TAU / 4.0);
+    p.xz = symmetrize(p.xz, TAU / 3.0);
+
+    // rotate the scene
+    p *= rotationMatrix(TAU * x_rot, vec3(0.0, 1.0, 0.0));
+    p *= rotationMatrix(TAU * z_rot, vec3(0.0, 0.0, 1.0));
+    p *= rotationMatrix(TAU * y_rot, vec3(1.0, 0.0, 0.0));
+
+    p.yz = symmetrize(p.yz, TAU / 2.0);
+    p.xz = symmetrize(p.xz, TAU / 5.0);
+    p.xy = symmetrize(p.xy, TAU / 4.0);
+    p.yz = symmetrize(p.yz, TAU / 5.0);
+    return p;
+}
+
 float scene(vec3 p) {
     float d = MAX_DIST;
 
-    float d_plane = p.y + 2.0;
+    float d_plane = p.y - plane_height;
 
-    p *= rotationMatrix(iTime * x_speed, vec3(0.0, 1.0, 0.0));
-    p *= rotationMatrix(iTime * z_speed, vec3(0.0, 0.0, 1.0));
+    p = fold_space(p);
 
-    p.xy = symmetrize(p.xy, 2.0 * PI / 4.0);
-    p.yz = symmetrize(p.yz, 2.0 * PI / 6.0);
-    p.xz = symmetrize(p.xz, 2.0 * PI / 3.0);
-    p.xy = symmetrize(p.xy, 2.0 * PI / 5.0);
+    vec3 box_pos_0 = vec3(0.8, 2.0, 0.0);
+    vec3 box_pos_1 = vec3(0.0, 0.4, 0.2);
+    vec3 box_pos_2 = vec3(0.8, 0.6, -0.3);
+    vec3 box_pos_3 = vec3(0.3, 0.4, 0.0);
 
-    // rotate the scene
-    p *= rotationMatrix(iTime * x_speed, vec3(0.0, 1.0, 0.0));
-    p *= rotationMatrix(iTime * y_speed, vec3(1.0, 0.0, 0.0));
-    p *= rotationMatrix(iTime * z_speed, vec3(0.0, 0.0, 1.0));
-    d = sdBox(p, vec3(0.3, 3.0, 1.3));
-    d = smoothmin(d, sdBox(p - vec3(2.4 * sin(iTime * 0.1), 2.1 * sin(iTime * 0.2616), 2.1 * sin(iTime * 0.216)), vec3(1.3, 2.1, 1.2)), 0.5) - 0.01;
-    d = smoothmin(d, sdBox(p - vec3(2.4, 0.1, 0.3), vec3(0.1, 0.1, 6.2)), 0.5) - 0.01;
-    d = smoothmin(d, sdSphere(p - vec3(2.4 * sin(iTime * 0.1)), 0.3), 0.5);
-    d = min(d, sdSphere(p - vec3(1.4 * sin(iTime * 0.133)), 0.5));
+    vec3 box_size_1 = vec3(0.3, 3.0, 1.3);
+    vec3 box_size_2 = vec3(0.7, 0.5, 0.43);
+
+    vec3 frame_size = vec3(1.7);
+
+    d = sdBox(p - box_pos_0, box_size_1);
+    d = smoothmin(d, sdBox(p - box_pos_1, box_size_2), 0.5) - 0.01;
+    d = smoothmin(d, sdBox(p -box_pos_2, vec3(0.1, 0.1, 6.2)), 0.5) - 0.01;
+    d = smoothmin(d, sdBox(p - box_pos_3, vec3(5.1, 0.05, 0.5)), 0.5) - 0.01;
+    p.xy = rotate2D(p.xy, sin(iTime * 0.125), cos(iTime * 0.125));
+    d = min(d, sdBoxFrame(p, frame_size, 0.02));
     d = smoothmin(d, d_plane, 0.5);
     return d;
 }
@@ -195,9 +240,9 @@ float fractalNoise(vec3 p) {
     float value = 0.0;
     float amplitude = 0.5;
     
-    for(int i = 0; i < 6; i++) {
+    for(int i = 0; i < 4; i++) {
         value += amplitude * volumeNoise(p);
-        p *= 2.0;
+        p *= 4.0;
         amplitude *= 0.5;
     }
     return value;
@@ -205,16 +250,16 @@ float fractalNoise(vec3 p) {
 
 vec3 marbleTexture(vec3 worldPos) {
     // Create marble veining pattern
-    float vein1 = fractalNoise(worldPos * 0.1 + vec3(0.0, 0.0, 0.1));
-    float vein2 = fractalNoise(worldPos * 8.21 + vec3(0.05, 0.0, 0.0));
+    float vein1 = fractalNoise(worldPos * 6.1);
+    float vein2 = fractalNoise(worldPos * 8.21);
     
     // Combine veins with sine waves for marble effect
     float pattern = sin((worldPos.y + vein1 * .0 + vein2) * 8.0) * 0.5 + 0.5;
     pattern = pow(pattern, 0.3);
     
     // Define marble colors
-    vec3 baseColor = vec3(0.3, 0.7, 0.85);
-    vec3 veinColor = vec3(2.2, 0.3, 0.2);
+    vec3 baseColor = vec3(0.3, 0.3, 0.3);
+    vec3 veinColor = vec3(0.1, 0.6, 1.0);
     
     return mix(veinColor, baseColor, pattern);
 }
@@ -226,8 +271,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   vec3 ro = vec3(0.0, 0.0, 12.0);
   vec3 rd = normalize(vec3(uv, -1.0));
-  ro = rot(ro, vec3(0.0, 1.0, 0.0), sin(iTime * 0.1));
-  rd = rot(rd, vec3(0.0, 1.0, 0.0), sin(iTime * 0.1));
+  float view_rot_x = 0.25 * (1.0 + sin(iTime * 0.1));
+  ro = rot(ro, vec3(1.0, 0.0, 0.0), view_rot_x);
+  rd = rot(rd, vec3(1.0, 0.0, 0.0), view_rot_x);
+  float view_rot_y = 0.7 * sin(iTime * 0.13256);
+  ro = rot(ro, vec3(0.0, 1.0, 0.0), view_rot_y);
+  rd = rot(rd, vec3(0.0, 1.0, 0.0), view_rot_y);
 
   float d = raymarch(ro, rd);
   vec3 p = ro + rd * d;
@@ -247,7 +296,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 halfVector = normalize(lightDirection + viewDirection);
     float blinnSpecular = pow(max(dot(normal, halfVector), 0.0), 128.0);
 
-    vec3 marbleColor = marbleTexture(p * 0.1);
+    float interp = smoothstep(plane_height, plane_height + 0.35, p.y);
+    vec3 marble_coord = mix(p, fold_space(p), interp);
+    vec3 marbleColor = marbleTexture(marble_coord * 0.2);
     float shadows = softShadows(p, lightDirection, 0.1, 10.0, 20.0);
 
     // Combine diffuse and specular
