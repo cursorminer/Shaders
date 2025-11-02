@@ -13,6 +13,7 @@
 
 #define plane_height -2.0
 #define scale 2.0
+#define translate vec3(0.02, -0.1, 0.0);
 
 #define MAX_STEPS 500
 #define MAX_DIST 140.0
@@ -27,10 +28,11 @@ const vec3 p3 = normalize(vec3(1,  1, 1));
 const vec3 p4 = normalize(vec3(-1, -1,  1));
 
 // normals corresponding to edges
-const vec3 n12 = normalize(vec3(2,-2,0));
-const vec3 n23 = normalize(vec3(0,2,2));
-const vec3 n34 = normalize(vec3(-2,-2,0));
-const vec3 n41 = normalize(vec3(0,2,-2));
+const vec3 n12 = normalize(vec3(1,-1,0));
+const vec3 n23 = normalize(vec3(0,1,1));
+const vec3 n34 = normalize(vec3(-1,-1,0));
+const vec3 n41 = normalize(vec3(0,1,-1));
+const vec3 n13 = normalize(vec3(1,0,1));
 
 
 void reflectPlane(inout vec3 p, vec3 n) {
@@ -88,17 +90,25 @@ mat3 rotationMatrix(float angle, vec3 axis) {
               oc * axis.x * axis.z - s * axis.y, oc * axis.y * axis.z + s * axis.x, oc * axis.z * axis.z + c);
 }
 
+void tetrahedral_fold(inout vec3 p)
+{
+    reflectPlane(p, n12);
+    reflectPlane(p, n13);
+    reflectPlane(p, n34);
+    reflectPlane(p, n23);
+    reflectPlane(p, n12);
+    reflectPlane(p, n34);
+}
+
 void folding(inout vec3 p)
 {
     p /= scale;
 
+    tetrahedral_fold(p);
+    
     p *= rotationMatrix(iTime * x_slow_spin, vec3(0.0, 1.0, 0.0));
-    p *= rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
-
-    //reflectPlane(p, n41);
-    reflectPlane(p, n34);
-    reflectPlane(p, n23);
-    reflectPlane(p, n12);
+    // p *= rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
+    // p -= translate;
 }
 
 vec3 ball_tint(vec3 p)
@@ -133,9 +143,9 @@ float scene(vec3 p) {
     float d_plane = p.y - plane_height;
 
     folding(p);
-
+    
     float d_sphere_0 = sdSphere(p - p1, ball_size);
-    float d_sphere_1 = sdSphere(p - p2, ball_size);
+    float d_sphere_1 = sdSphere(p - p1 * 0.85 + vec3(0.08, 0.05, 0.02), ball_size);
     float d_sphere_2 = sdSphere(p - p3, ball_size);
     float d_sphere_3 = sdSphere(p - p4, ball_size);
     float d_sphere = min(min(d_sphere_0, d_sphere_1), min(d_sphere_2, d_sphere_3));
@@ -151,7 +161,6 @@ float scene(vec3 p) {
     d_inner = min(sdCapsule(p, vec3(0.0), p2, ball_size * 0.5), d_inner);
     d_inner = min(sdCapsule(p, vec3(0.0), p3, ball_size * 0.5), d_inner);
     d_inner = min(sdCapsule(p, vec3(0.0), p4, ball_size * 0.5), d_inner);
-    d_inner = min(sdCapsule(p, vec3(0.0), vec3(1.0, 0.0, 0.0), ball_size * 0.25), d_inner);
 
     return min(min(min(d_plane, d_sphere), d_edge), d_inner) * scale;
 }
