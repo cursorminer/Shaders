@@ -6,7 +6,7 @@
 
 #define fold_on true
 
-#define ball_size 0.1
+#define ball_size 0.15
 
 #define plane_height -6.0
 
@@ -100,13 +100,14 @@ void folding(inout vec3 p)
     mat3 rz = rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
     vec3 translate = p1 + (0.25 * (1.0 * sin(iTime))) * p2 + (0.25 * (1.0 * sin(iTime))) * p3;
     //vec3 translate = p1 + 0.25;//* p2+ 0.25 * p3;
-    for ( int i = 0; i < 6; i++)
+    for ( int i = 0; i < 8; i++)
     {
         p *= rx;
         tetrahedral_fold(p);
         p-= translate; // * (1.0 + 0.1 * (sin(iTime * 0.1)));
         p *= rx;
         p *= rz;
+        reflectPlane(p, normalize(p*3.0));
     }
 }
 
@@ -121,27 +122,27 @@ vec3 ball_tint(vec3 p)
     float d_sphere_4 = sdSphere(p - p4, ball_size);
     if(d_sphere_0 < 0.001)
     {
-        return vec3(2.0, 2.0, 2.0);
+        return vec3(1.0, 1.0, 1.0);
     }
     if(d_sphere_0 < 0.001)
     {
-        return vec3(2.0, 0.0, 0.0);
+        return vec3(1.0, 0.0, 0.0);
     }
     if(d_sphere_1 < 0.001)
     {
-        return vec3(0.0, 2.0, 0.0);
+        return vec3(0.0, 1.0, 0.0);
     }
     if(d_sphere_2 < 0.001)
     {
-        return vec3(0.0, 0.0, 2.0);
+        return vec3(0.0, 0.0, 1.0);
     }
     if(d_sphere_3 < 0.001)
     {
-        return vec3(2.0, 2.0, 0.0);
+        return vec3(1.0, 1.0, 0.0);
     }
     if(d_sphere_4 < 0.001)
     {
-        return vec3(2.0, 0.0, 0.0);
+        return vec3(1.0, 0.0, 0.0);
     }
     return vec3(0.0);
 }
