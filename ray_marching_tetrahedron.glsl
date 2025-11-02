@@ -1,23 +1,18 @@
 #define PI 3.14159265
 #define TAU 6.28318530718
 
-#define x_slow_spin 0.34
-#define z_slow_spin 0.6
+#define x_slow_spin 0.125
+#define z_slow_spin 0.258
 
 #define fold_on true
-#define x_rot 0.157
-#define z_rot 0.35
-#define y_rot -2.3
 
-#define ball_size 0.05
+#define ball_size 0.1
 
-#define plane_height -2.0
-#define scale 2.0
-#define translate vec3(0.02, -0.1, 0.0);
+#define plane_height -6.0
 
-#define MAX_STEPS 500
+#define MAX_STEPS 200
 #define MAX_DIST 140.0
-#define SURFACE_DIST 0.0001
+#define SURFACE_DIST 0.001
 #define INVRT3 0.5773502691896258
 #define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
 
@@ -33,7 +28,6 @@ const vec3 n23 = normalize(vec3(0,1,1));
 const vec3 n34 = normalize(vec3(-1,-1,0));
 const vec3 n41 = normalize(vec3(0,1,-1));
 const vec3 n13 = normalize(vec3(1,0,1));
-
 
 void reflectPlane(inout vec3 p, vec3 n) {
     float d = dot(p, n);
@@ -102,22 +96,33 @@ void tetrahedral_fold(inout vec3 p)
 
 void folding(inout vec3 p)
 {
-    p /= scale;
-
-    tetrahedral_fold(p);
-    
-    p *= rotationMatrix(iTime * x_slow_spin, vec3(0.0, 1.0, 0.0));
-    // p *= rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
-    // p -= translate;
+    mat3 rx = rotationMatrix(iTime * x_slow_spin, vec3(1.0, 0.0, 0.0));
+    mat3 rz = rotationMatrix(iTime * z_slow_spin, vec3(0.0, 0.0, 1.0));
+    vec3 translate = p1 + (0.25 * (1.0 * sin(iTime))) * p2 + (0.25 * (1.0 * sin(iTime))) * p3;
+    //vec3 translate = p1 + 0.25;//* p2+ 0.25 * p3;
+    for ( int i = 0; i < 6; i++)
+    {
+        p *= rx;
+        tetrahedral_fold(p);
+        p-= translate; // * (1.0 + 0.1 * (sin(iTime * 0.1)));
+        p *= rx;
+        p *= rz;
+    }
 }
 
 vec3 ball_tint(vec3 p)
 {
     folding(p);
-    float d_sphere_0 = sdSphere(p - p1, ball_size);
-    float d_sphere_1 = sdSphere(p - p2, ball_size);
-    float d_sphere_2 = sdSphere(p - p3, ball_size);
-    float d_sphere_3 = sdSphere(p - p4, ball_size);
+
+    float d_sphere_0 = sdSphere(p, ball_size);
+    float d_sphere_1 = sdSphere(p - p1, ball_size);
+    float d_sphere_2 = sdSphere(p - p2, ball_size);
+    float d_sphere_3 = sdSphere(p - p3, ball_size);
+    float d_sphere_4 = sdSphere(p - p4, ball_size);
+    if(d_sphere_0 < 0.001)
+    {
+        return vec3(2.0, 2.0, 2.0);
+    }
     if(d_sphere_0 < 0.001)
     {
         return vec3(2.0, 0.0, 0.0);
@@ -134,6 +139,10 @@ vec3 ball_tint(vec3 p)
     {
         return vec3(2.0, 2.0, 0.0);
     }
+    if(d_sphere_4 < 0.001)
+    {
+        return vec3(2.0, 0.0, 0.0);
+    }
     return vec3(0.0);
 }
 
@@ -144,25 +153,26 @@ float scene(vec3 p) {
 
     folding(p);
     
-    float d_sphere_0 = sdSphere(p - p1, ball_size);
-    float d_sphere_1 = sdSphere(p - p1 * 0.85 + vec3(0.08, 0.05, 0.02), ball_size);
-    float d_sphere_2 = sdSphere(p - p3, ball_size);
-    float d_sphere_3 = sdSphere(p - p4, ball_size);
-    float d_sphere = min(min(d_sphere_0, d_sphere_1), min(d_sphere_2, d_sphere_3));
+    float d_sphere_0 = sdSphere(p, ball_size);
+    float d_sphere_1 = sdSphere(p - p1, ball_size);
+    float d_sphere_2 = sdSphere(p - p2, ball_size);
+    float d_sphere_3 = sdSphere(p - p3, ball_size);
+    float d_sphere_4 = sdSphere(p - p4, ball_size);
+    float d_sphere = min(d_sphere_4, min(min(d_sphere_0, d_sphere_1), min(d_sphere_2, d_sphere_3)));
     
-    float d_edge = sdCapsule(p, p1, p2, ball_size * 0.5);
-    d_edge = min(sdCapsule(p, p2, p3, ball_size * 0.5), d_edge);
-    d_edge = min(sdCapsule(p, p3, p4, ball_size * 0.5), d_edge);
-    d_edge = min(sdCapsule(p, p4, p1, ball_size * 0.5), d_edge);
-    d_edge = min(sdCapsule(p, p4, p2, ball_size * 0.5), d_edge);
-    d_edge = min(sdCapsule(p, p1, p3, ball_size * 0.5), d_edge);
+    float d_edge = sdCapsule(p, p1, p2, ball_size * 0.25);
+    d_edge = min(sdCapsule(p, p2, p3, ball_size * 0.25), d_edge);
+    d_edge = min(sdCapsule(p, p3, p4, ball_size * 0.25), d_edge);
+    d_edge = min(sdCapsule(p, p4, p1, ball_size * 0.25), d_edge);
+    d_edge = min(sdCapsule(p, p4, p2, ball_size * 0.25), d_edge);
+    d_edge = min(sdCapsule(p, p1, p3, ball_size * 0.25), d_edge);
     
-    float d_inner = sdCapsule(p, vec3(0.0), p1, ball_size * 0.5);
-    d_inner = min(sdCapsule(p, vec3(0.0), p2, ball_size * 0.5), d_inner);
-    d_inner = min(sdCapsule(p, vec3(0.0), p3, ball_size * 0.5), d_inner);
-    d_inner = min(sdCapsule(p, vec3(0.0), p4, ball_size * 0.5), d_inner);
+    float d_inner = sdCapsule(p, vec3(0.0), p1, ball_size * 0.25);
+    d_inner = min(sdCapsule(p, vec3(0.0), p2, ball_size * 0.25), d_inner);
+    d_inner = min(sdCapsule(p, vec3(0.0), p3, ball_size * 0.25), d_inner);
+    d_inner = min(sdCapsule(p, vec3(0.0), p4, ball_size * 0.25), d_inner);
 
-    return min(min(min(d_plane, d_sphere), d_edge), d_inner) * scale;
+    return min(min(min(d_plane, d_sphere), d_edge), d_inner);
 }
 
 float raymarch(vec3 ro, vec3 rd) {
@@ -257,7 +267,7 @@ vec3 marbleTexture(vec3 worldPos) {
     
     // Define marble colors
     vec3 baseColor = vec3(0.3, 0.3, 0.3);
-    vec3 veinColor = vec3(0.1, 0.6, 1.0);
+    vec3 veinColor = vec3(0.6, 0.6, 0.6);
     
     return mix(veinColor, baseColor, pattern);
 }
@@ -267,12 +277,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.0, 0.0, 12.0);
+  vec3 ro = vec3(0.0, 0.0, 16.0);
   vec3 rd = normalize(vec3(uv, -1.0));
-  float view_rot_x = 0.25 * (1.0 + sin(iTime * 0.1));
+  float view_rot_x = 0.125 * (1.0 + sin(iTime * 0.1));
   ro = rot(ro, vec3(1.0, 0.0, 0.0), view_rot_x);
   rd = rot(rd, vec3(1.0, 0.0, 0.0), view_rot_x);
-  float view_rot_y = 0.7 * sin(iTime * 0.13256);
+  float view_rot_y = 0.125 * sin(iTime * 0.13256);
   ro = rot(ro, vec3(0.0, 1.0, 0.0), view_rot_y);
   rd = rot(rd, vec3(0.0, 1.0, 0.0), view_rot_y);
 
@@ -283,7 +293,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   if (d < MAX_DIST) {
     vec3 normal = getNormal(p);
-    vec3 lightPosition = vec3(0.0, 600.0, 0.0);
+    vec3 lightPosition = vec3(24.0, 24.0, 23.0);
     vec3 lightDirection = normalize(lightPosition - p);
     vec3 viewDirection = normalize(ro - p);
 
@@ -298,7 +308,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 marble_coord = p; //mix(p, fold_space(p), interp);
     vec3 ball = ball_tint(p);
     vec3 marbleColor = marbleTexture(marble_coord * 0.2) + ball;
-    float shadows = softShadows(p, lightDirection, 0.1, 10.0, 20.0);
+    float shadows = softShadows(p, lightDirection, 0.1, 60.0, 200.0);
 
     // Combine diffuse and specular
     vec3 diffuseComponent = marbleColor * diffuseMix * (0.05 + 0.8 * shadows);
@@ -306,6 +316,6 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     
     color = diffuseComponent + specularComponent * 0.8; // Control specular intensity
   }
-  color = sqrt(color);
+  color = sqrt(color)*1.2;
   fragColor = vec4(color, 1.0);
 }
