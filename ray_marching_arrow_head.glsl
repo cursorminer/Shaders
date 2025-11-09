@@ -1,3 +1,4 @@
+#define PI 3.14159265
 #define x_speed 0.262
 #define z_speed 0.3362
 #define MAX_STEPS 500
@@ -73,13 +74,20 @@ float scene(vec3 p0) {
 
     float box_x = 1.0;
     float box_y = 0.333;
-    float r = 3.0;
+    d = sdBox(p0 - vec3(0.0, 0.0, 2.0), vec3(box_x, box_y, 4.0)) - 0.02;
+
+    // cylinder subtracted from box
+    float r = 4.1;
     vec2 pc = vec2(box_x, box_y) * 0.5;
     vec2 n = normalize(pc.yx);
     vec2 c = pc + n * sqrt(r*r - length(pc*pc));
+
+    // rotate the cylinder around the axis pointing toward the lower right corner of box
+    float angle  = PI / 47.0;
+    mat3 rot = rotationMatrix(angle, normalize(vec3(box_x, -box_y, 0.0)));
+    p0 = rot * p0;
     float d_cyl = sdfCylinderZ(p0, c, r);
 
-    d = sdBox(p0, vec3(box_x, box_y, 1.0)) - 0.02;
 
     // combine with cylinder
     d = max(d, -d_cyl);
@@ -129,7 +137,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(2.0, 1.0, 9.0);
+  vec3 ro = vec3(1.0, 0.0, 9.0);
   vec3 rd = normalize(vec3(uv, -1.0));
 
   float d = raymarch(ro, rd);
