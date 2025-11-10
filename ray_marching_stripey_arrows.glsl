@@ -16,7 +16,7 @@ const vec2 cone_angle = vec2(cos(PI * 0.125), sin(PI * 0.125));
 
 #define MAX_STEPS 300
 #define MAX_DIST 440.0
-#define SURFACE_DIST 0.01 
+#define SURFACE_DIST 0.01
 #define INVRT3 0.5773502691896258
 #define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
 const vec3 room_dims = vec3(40.0, 30.0, 70.0);
@@ -107,7 +107,7 @@ float sdfArrowHead(in vec3 p0, in float scale)
 
     float box_x = 1.0;
     float box_y = 0.25;
-    float box_len = 9.0;
+    float box_len = 8.0;
     float d = sdBox(p0 - vec3(0.0, 0.0, box_len+0.07), vec3(box_x, box_y, box_len)) - 0.02;
 
     // cylinder subtracted from box
@@ -198,15 +198,15 @@ vec3 tint(vec3 p)
 }
 
 float scene(vec3 p) {
-    float d_room = -sdBox(p, room_dims) + 0.1;
+    float d_room = -sdBox(p, room_dims) + 0.07;
     // door in the x wall
-    float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z + 30.0), vec3(8.0, 25.0, 300.5));
+    float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z - 100.0), vec3(8.0, 25.0, 200.5));
     d_room = max(d_room, -d_door);
 
-    p = p / scale;
-    folding(p);
-    float d_shape = sdfShuriken(p) * scale;
-    // DEBUG float d_shape = min(sdSphere(p, 9.0), sdSphere(p - vec3(0.0, 0.0, 15.0), 6.0));
+    // p = p / scale;
+    // folding(p);
+    // float d_shape = sdfShuriken(p) * scale;
+     float d_shape = min(sdSphere(p, 9.0), sdSphere(p - vec3(0.0, 0.0, 15.0), 6.0));
     return min(d_shape, d_room);
 }
 
@@ -278,7 +278,7 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
 // Returns the next hit point that the exit ray lands on
 vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
 {
-    float eta = 0.7; // glass IOR
+    float eta = 0.99; // glass IOR
 
     const int MAX_REFRACTIONS = 8;
     int ref_count = 0;
@@ -299,7 +299,7 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
       vec3 exit_refracted_rd = refract(normalize(refracted_rd), normal_exit, eta);
 
       // march outwards from the exit point
-      float d_exit_refr = raymarch(p_refr - normal_exit * 0.03, exit_refracted_rd, false);
+      float d_exit_refr = raymarch(p_refr - normal_exit * 0.02, exit_refracted_rd, false);
       
       // new position in scene, it could be another piece of glass
       p = p_refr + exit_refracted_rd * d_exit_refr;
@@ -308,7 +308,7 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
       if (ref_count >= MAX_REFRACTIONS)
       {
           // we are trapped - just follow the exit ray out
-          p = p_refr + exit_refracted_rd * MAX_DIST;
+          //p = p_refr + exit_refracted_rd * MAX_DIST;
           break;
       }
 
@@ -323,8 +323,8 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
 void addReflections(inout vec3 color, in vec3 p, in vec3 rd, in vec3 normal)
 {
   // set reflectivity amount according to angle of incidence
-
-  float ref_amt = pow(1.0 - abs(dot(normalize(rd), normal)), 3.0);
+  // lower angles = more reflection = closer dot is to 0
+  float ref_amt = 0.1;//pow(abs(dot(normalize(rd), normal)), 3.0);
   const int MAX_NUM_REFLS = 3;
   for (int i = 0; i < MAX_NUM_REFLS; i++)
   {
@@ -349,12 +349,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.0, 0.0, 56.0);
+  vec3 ro = vec3(0.0, 0.0, 36.0);
   vec3 rd = normalize(vec3(uv,-1.0));
   float view_rot_x = 0.25 * (0.7 + sin(iTime * 0.2));
   ro = rot(ro, vec3(1.0, 0.0, 0.0), view_rot_x);
   rd = rot(rd, vec3(1.0, 0.0, 0.0), view_rot_x);
-  float view_rot_y = 0.75 * sin(iTime * 0.13256);
+  float view_rot_y = 3.75 * sin(iTime * 0.07256);
   ro = rot(ro, vec3(0.0, 1.0, 0.0), view_rot_y);
   rd = rot(rd, vec3(0.0, 1.0, 0.0), view_rot_y);
 
