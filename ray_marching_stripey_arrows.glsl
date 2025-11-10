@@ -14,15 +14,15 @@ const vec2 cone_angle = vec2(cos(PI * 0.125), sin(PI * 0.125));
 
 #define ripple_height 0.1
 
-#define NUM_ITERS 1
 #define MAX_STEPS 300
-#define MAX_DIST 240.0
-#define SURFACE_DIST 0.001
+#define MAX_DIST 440.0
+#define SURFACE_DIST 0.01 
 #define INVRT3 0.5773502691896258
 #define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
 const vec3 room_dims = vec3(40.0, 30.0, 70.0);
 const vec3 GOLD = vec3(0.94, 0.95, 1.0);
-const vec3 lightPosition = vec3(-7.0, 26.0, -19.0);
+const vec3 DEBUG_COLOR = vec3(1.0, 0.0, 1.0);
+const vec3 lightPosition = vec3(0.0, 5.0, -259.0);
 
 // The corners of a cube
 const vec3 cube1 = vec3(1.0, 1.0, 1.0); //a
@@ -172,28 +172,55 @@ void folding(inout vec3 p)
 
 bool is_room(vec3 p)
 {
-    float d_room = -sdBox(p, room_dims) + 0.5;
+    float d_room = -sdBox(p, room_dims) + 0.1;
     return d_room < 0.1;
+}
+
+bool outside_room(vec3 p)
+{
+    float d_room = sdBox(p, room_dims);
+    return d_room > 0.1;
 }
 
 vec3 tint(vec3 p)
 {
-    float checksize = 0.1;
-    bool stripe = mod(floor(p.x * checksize) + floor(p.y * checksize) + floor(p.z * checksize), 2.0) < 1.0;
+   if(outside_room(p))
+       return vec3(3.0, 2.8, 2.3);
+
+    vec3 CYAN = vec3(0.3, 0.85, 0.9);
+
+    float checksize = 0.05;
+    float tile_coord = floor(p.x * checksize) + floor(p.y * checksize) + floor(p.z * checksize);
+    bool stripe = mod(tile_coord, 2.0) < 1.0;
     if (stripe)
-    return vec3(0.3, 0.85, 0.9);
+      return CYAN;
     return vec3(0.2);
 }
 
 float scene(vec3 p) {
-    float d_room = -sdBox(p, room_dims) + 5.92;
+    float d_room = -sdBox(p, room_dims) + 0.1;
+    // door in the x wall
+    float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z + 30.0), vec3(8.0, 25.0, 300.5));
+    d_room = max(d_room, -d_door);
 
     p = p / scale;
-
     folding(p);
-    
-    float d_shape = 0.9 * sdfShuriken(p) * scale;
+    float d_shape = sdfShuriken(p) * scale;
+    // DEBUG float d_shape = min(sdSphere(p, 9.0), sdSphere(p - vec3(0.0, 0.0, 15.0), 6.0));
     return min(d_shape, d_room);
+}
+
+float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
+  float resultingShadowColor = 1.0;
+  float t = mint;
+  for (int i = 0; i < 50 && t < maxt; i++) {
+    float h = scene(ro + rd * t) + 0.09;
+    if (h < 0.001)
+      return 0.0;
+    resultingShadowColor = min(resultingShadowColor, k * h / t);
+    t += h;
+  }
+  return resultingShadowColor;
 }
 
 float raymarch(vec3 ro, vec3 rd, bool inside) {
@@ -224,6 +251,10 @@ vec3 getNormal(vec3 p, float d) {
 // Get color at a raymarched position that hit the room walls
 vec3 color_for_rm_pos(vec3 p, vec3 ro)
 {
+    if (!is_room(p)) {
+      return DEBUG_COLOR;
+    }
+
     vec3 object_color = tint(p);
     
     vec3 normal = getNormal(p, 0.01);
@@ -236,11 +267,11 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
 
     vec3 halfVector = normalize(lightDirection + viewDirection);
     float blinnSpecular = pow(max(dot(normal, halfVector), 0.0), 40.0);
-
-    vec3 diffuseComponent = object_color * diffuseMix;
-    vec3 specularComponent = vec3(1.0, 0.99, 0.99) * blinnSpecular;
+    float shadows = softShadows(p, lightDirection, 0.1, 300.0, 40.0);
+    vec3 diffuseComponent = object_color * diffuseMix * (0.14 + 0.9 * shadows);
+    vec3 specularComponent = vec3(1.1, 0.99, 0.99) * blinnSpecular * shadows;
     
-    return diffuseComponent * 0.5 + specularComponent * 0.6;
+    return diffuseComponent * 0.6 + specularComponent * 0.8;
 }
 
 // A single iteration of refraction through the glass
@@ -249,22 +280,68 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
 {
     float eta = 0.7; // glass IOR
 
-    // REFRACT
-    vec3 refracted_rd = refract(normalize(rd), normal, eta);
-    
-    // march again inside the glass
-    float d_refr = raymarch(p - normal * 0.04, refracted_rd, true);
-    // find the exit point
-    vec3 p_refr = p + refracted_rd * d_refr;
-    // get the normal at the exit point
-    vec3 normal_exit = -getNormal(p_refr, 0.01);
+    const int MAX_REFRACTIONS = 8;
+    int ref_count = 0;
 
-    // refract when exiting the glass
-    vec3 exit_refracted_rd = refract(normalize(refracted_rd), normal_exit, eta);
-    float d_exit_refr = raymarch(p_refr - normal_exit * 0.1, exit_refracted_rd, false);
-    vec3 p_exit_refr = p_refr + exit_refracted_rd * d_exit_refr;
+    while (!is_room(p))
+    {
+      // REFRACT
+      vec3 refracted_rd = refract(normalize(rd), normal, eta);
 
-    return p_exit_refr;
+      // march again inside the glass
+      float d_refr = raymarch(p - normal * 0.01, refracted_rd, true);
+      // find the exit point
+      vec3 p_refr = p + refracted_rd * d_refr;
+      // get the normal at the exit point
+      vec3 normal_exit = -getNormal(p_refr, 0.01);
+
+      // refract when exiting the glass
+      vec3 exit_refracted_rd = refract(normalize(refracted_rd), normal_exit, eta);
+
+      // march outwards from the exit point
+      float d_exit_refr = raymarch(p_refr - normal_exit * 0.03, exit_refracted_rd, false);
+      
+      // new position in scene, it could be another piece of glass
+      p = p_refr + exit_refracted_rd * d_exit_refr;
+
+      ref_count++;
+      if (ref_count >= MAX_REFRACTIONS)
+      {
+          // we are trapped - just follow the exit ray out
+          p = p_refr + exit_refracted_rd * MAX_DIST;
+          break;
+      }
+
+      // new ray direction
+      rd = exit_refracted_rd;
+      // new normal
+      normal = getNormal(p, 0.01);
+    }
+    return p;
+}
+
+void addReflections(inout vec3 color, in vec3 p, in vec3 rd, in vec3 normal)
+{
+  // set reflectivity amount according to angle of incidence
+
+  float ref_amt = pow(1.0 - abs(dot(normalize(rd), normal)), 3.0);
+  const int MAX_NUM_REFLS = 3;
+  for (int i = 0; i < MAX_NUM_REFLS; i++)
+  {
+      // REFLECT
+    vec3 reflected_rd = reflect(rd, normal);
+    float d_refl = raymarch(p + normal * 0.01, reflected_rd, false);
+    vec3 p_refl = p + reflected_rd * d_refl;
+    if (is_room(p_refl))
+    {
+      color = mix(color, color_for_rm_pos(p_refl, reflected_rd), ref_amt);
+      break;
+    }
+    p = p_refl;
+    normal = getNormal(p, 0.01);
+    rd = reflected_rd;
+    ref_amt *= 0.9;
+  }
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -295,20 +372,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     // REFRACTION
     vec3 p_exit_refr = do_refraction(p, rd, normal);
     // get color. TODO this could be again on the glass object itself
-    vec3 color_refract = color_for_rm_pos(p_exit_refr, ro);
+    color = color_for_rm_pos(p_exit_refr, ro);
 
-    float ref_amt = 0.3;
-    const int NUM_REFLS = 3;
-    for (int i = 0; i < NUM_REFLS; i++)
-    {
-        // REFLECT
-      vec3 reflected_rd = reflect(rd, normal);
-      float d_refl = raymarch(p + normal * 0.01, reflected_rd, false);
-      vec3 p_refl = p + reflected_rd * d_refl;
-      
-      color = mix(color_refract, color_for_rm_pos(p_refl, reflected_rd), ref_amt);
-    }
-
+    addReflections(color, p, rd, normal);
   }
   color = sqrt(color)*1.1;
   fragColor = vec4(color, 1.0);
