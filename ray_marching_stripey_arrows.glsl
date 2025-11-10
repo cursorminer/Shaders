@@ -117,7 +117,7 @@ float sdfArrowHead(in vec3 p0, in float scale)
     vec2 c = pc + n * sqrt(r*r - length(pc*pc));
 
     // rotate the cylinder around the axis pointing toward the lower right corner of box
-    float angle  = (1.0 + sin(iTime * 0.5)) * PI / 13.0;
+    float angle  = (1.0 + sin(iTime * 0.5)) * PI / 83.0;
     mat3 rot = rotationMatrix(angle, normalize(vec3(box_x, -box_y, 0.0)));
     p0 = rot * p0;
     float d_cyl = sdfCylinderZ(p0, c, r);
@@ -139,24 +139,23 @@ float sdfShuriken(in vec3 p0)
     vec3 p_iter = p0;
 
     float shift = 2.0;
-    float scale = 1.4;
+    float scale = 1.2;
     float shift_reduction = 0.65;
     float scale_reduction = 0.75;
-    const int NUM_ITER = 4;
+    const int NUM_ITER = 2;
     for (int i = 0; i < NUM_ITER; i++)
     {
         d = min(d, sdfArrowHead(p_iter, scale));
 
+        p_iter *= rotationMatrix(iTime * minirot_speed, normalize(vec3(1.0, 1.5, 0.3)));
         p_iter = p_iter - vec3(0.0, 0.0, shift);
         shift *= shift_reduction;
         scale *= scale_reduction;
-        p_iter *= rotationMatrix(iTime * minirot_speed, normalize(vec3(1.0, 1.5, 0.3)));
     }
 
     // a few cylindrical holes
-    float d_hole_center = length(p0.xz) - 0.5;
-    d = max(d, -d_hole_center);
-    float d_hole_corner = length(p0.xz - vec2(-0.6, 0.6)) - 0.45;
+
+    float d_hole_corner = length(p0.xz - vec2(-0.6, 0.6)) - 0.5;
     d = max(d, -d_hole_corner);
     
     return d - 0.03;
@@ -222,6 +221,7 @@ vec3 getNormal(vec3 p, float d) {
   return normalize(n);
 }
 
+// Get color at a raymarched position that hit the room walls
 vec3 color_for_rm_pos(vec3 p, vec3 ro)
 {
     vec3 object_color = tint(p);
@@ -240,7 +240,31 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
     vec3 diffuseComponent = object_color * diffuseMix;
     vec3 specularComponent = vec3(1.0, 0.99, 0.99) * blinnSpecular;
     
-    return diffuseComponent * 0.5 + specularComponent * 0.4;
+    return diffuseComponent * 0.5 + specularComponent * 0.6;
+}
+
+// A single iteration of refraction through the glass
+// Returns the next hit point that the exit ray lands on
+vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
+{
+    float eta = 0.7; // glass IOR
+
+    // REFRACT
+    vec3 refracted_rd = refract(normalize(rd), normal, eta);
+    
+    // march again inside the glass
+    float d_refr = raymarch(p - normal * 0.04, refracted_rd, true);
+    // find the exit point
+    vec3 p_refr = p + refracted_rd * d_refr;
+    // get the normal at the exit point
+    vec3 normal_exit = -getNormal(p_refr, 0.01);
+
+    // refract when exiting the glass
+    vec3 exit_refracted_rd = refract(normalize(refracted_rd), normal_exit, eta);
+    float d_exit_refr = raymarch(p_refr - normal_exit * 0.1, exit_refracted_rd, false);
+    vec3 p_exit_refr = p_refr + exit_refracted_rd * d_exit_refr;
+
+    return p_exit_refr;
 }
 
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
@@ -268,26 +292,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 normal = getNormal(p, 0.005);
     vec3 viewDirection = normalize(ro - p);
 
-    float eta = 0.7; // glass IOR
+    // REFRACTION
+    vec3 p_exit_refr = do_refraction(p, rd, normal);
+    // get color. TODO this could be again on the glass object itself
+    vec3 color_refract = color_for_rm_pos(p_exit_refr, ro);
 
-    // REFRACT
-    vec3 refracted_rd = refract(normalize(rd), normal, eta);
-    
-    // march again inside the glass
-    float d_refr = raymarch(p - normal * 0.04, refracted_rd, true);
-    // find the exit point
-    vec3 p_refr = p + refracted_rd * d_refr;
-    // get the normal at the exit point
-    vec3 normal_exit = -getNormal(p_refr, 0.01);
-
-    // refract when exiting the glass
-    vec3 exit_refracted_rd = refract(normalize(refracted_rd), normal_exit, eta);
-    float d_exit_refr = raymarch(p_refr - normal_exit * 0.1, exit_refracted_rd, false);
-    vec3 p_exit_refr = p_refr + exit_refracted_rd * d_exit_refr;
-        // get color from exit point and direction by mraching again
-    vec3 color_refract = exit_refracted_rd == vec3(0.0) ? vec3(1.0, 0.0, 0.0) : color_for_rm_pos(p_exit_refr, exit_refracted_rd);
-    color = color_refract;
-    float ref_amt = 0.5;
+    float ref_amt = 0.3;
     const int NUM_REFLS = 3;
     for (int i = 0; i < NUM_REFLS; i++)
     {
