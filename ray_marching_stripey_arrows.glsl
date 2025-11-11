@@ -173,7 +173,7 @@ void folding(inout vec3 p)
 bool is_room(vec3 p)
 {
     float d_room = -sdBox(p, room_dims) + 0.1;
-    return d_room < 0.1;
+    return d_room < 10.1;
 }
 
 bool outside_room(vec3 p)
@@ -203,10 +203,10 @@ float scene(vec3 p) {
     float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z - 100.0), vec3(8.0, 25.0, 200.5));
     d_room = max(d_room, -d_door);
 
-    // p = p / scale;
-    // folding(p);
-    // float d_shape = sdfShuriken(p) * scale;
-     float d_shape = min(sdSphere(p, 9.0), sdSphere(p - vec3(0.0, 0.0, 15.0), 6.0));
+    p = p / scale;
+    folding(p);
+    float d_shape = sdfShuriken(p) * scale;
+    // float d_shape = sdSphere(p, 1.0); // DEBUG
     return min(d_shape, d_room);
 }
 
@@ -214,8 +214,8 @@ float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
   float resultingShadowColor = 1.0;
   float t = mint;
   for (int i = 0; i < 50 && t < maxt; i++) {
-    float h = scene(ro + rd * t) + 0.09;
-    if (h < 0.001)
+    float h = scene(ro + rd * t) + 0.05;
+    if (h < SURFACE_DIST)
       return 0.0;
     resultingShadowColor = min(resultingShadowColor, k * h / t);
     t += h;
@@ -267,7 +267,7 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
 
     vec3 halfVector = normalize(lightDirection + viewDirection);
     float blinnSpecular = pow(max(dot(normal, halfVector), 0.0), 40.0);
-    float shadows = softShadows(p, lightDirection, 0.1, 300.0, 40.0);
+    float shadows = softShadows(p, lightDirection, 0.1, 300.0,40.0);
     vec3 diffuseComponent = object_color * diffuseMix * (0.14 + 0.9 * shadows);
     vec3 specularComponent = vec3(1.1, 0.99, 0.99) * blinnSpecular * shadows;
     
@@ -278,9 +278,9 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
 // Returns the next hit point that the exit ray lands on
 vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
 {
-    float eta = 0.99; // glass IOR
+    float eta = 0.7; // glass IOR
 
-    const int MAX_REFRACTIONS = 8;
+    const int MAX_NUM_REFRACTIONS = 12;
     int ref_count = 0;
 
     while (!is_room(p))
@@ -289,7 +289,7 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
       vec3 refracted_rd = refract(normalize(rd), normal, eta);
 
       // march again inside the glass
-      float d_refr = raymarch(p - normal * 0.01, refracted_rd, true);
+      float d_refr = raymarch(p - normal * SURFACE_DIST * 2.0, refracted_rd, true);
       // find the exit point
       vec3 p_refr = p + refracted_rd * d_refr;
       // get the normal at the exit point
@@ -299,16 +299,17 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
       vec3 exit_refracted_rd = refract(normalize(refracted_rd), normal_exit, eta);
 
       // march outwards from the exit point
-      float d_exit_refr = raymarch(p_refr - normal_exit * 0.02, exit_refracted_rd, false);
+      float d_exit_refr = raymarch(p_refr - normal_exit * SURFACE_DIST * 4.0, exit_refracted_rd, false);
       
       // new position in scene, it could be another piece of glass
       p = p_refr + exit_refracted_rd * d_exit_refr;
 
       ref_count++;
-      if (ref_count >= MAX_REFRACTIONS)
+      if (ref_count >= MAX_NUM_REFRACTIONS)
       {
           // we are trapped - just follow the exit ray out
-          //p = p_refr + exit_refracted_rd * MAX_DIST;
+          // TODO intersec the ray with the room
+          p = p_refr + exit_refracted_rd * room_dims.x * 3.0;
           break;
       }
 
@@ -324,13 +325,13 @@ void addReflections(inout vec3 color, in vec3 p, in vec3 rd, in vec3 normal)
 {
   // set reflectivity amount according to angle of incidence
   // lower angles = more reflection = closer dot is to 0
-  float ref_amt = 0.1;//pow(abs(dot(normalize(rd), normal)), 3.0);
+  float ref_amt = 0.2;//pow(abs(dot(normalize(rd), normal)), 3.0);
   const int MAX_NUM_REFLS = 3;
   for (int i = 0; i < MAX_NUM_REFLS; i++)
   {
       // REFLECT
     vec3 reflected_rd = reflect(rd, normal);
-    float d_refl = raymarch(p + normal * 0.01, reflected_rd, false);
+    float d_refl = raymarch(p + normal * SURFACE_DIST, reflected_rd, false);
     vec3 p_refl = p + reflected_rd * d_refl;
     if (is_room(p_refl))
     {
