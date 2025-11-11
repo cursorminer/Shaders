@@ -138,20 +138,10 @@ float sdfShuriken(in vec3 p0)
 
     vec3 p_iter = p0;
 
-    float shift = 2.0;
-    float scale = 1.2;
-    float shift_reduction = 0.65;
-    float scale_reduction = 0.75;
-    const int NUM_ITER = 2;
-    for (int i = 0; i < NUM_ITER; i++)
-    {
-        d = min(d, sdfArrowHead(p_iter, scale));
 
-        p_iter *= rotationMatrix(iTime * minirot_speed, normalize(vec3(1.0, 1.5, 0.3)));
-        p_iter = p_iter - vec3(0.0, 0.0, shift);
-        shift *= shift_reduction;
-        scale *= scale_reduction;
-    }
+
+
+        d = min(d, sdfArrowHead(p_iter, 1.2));
 
     // a few cylindrical holes
 
@@ -203,10 +193,10 @@ float scene(vec3 p) {
     float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z - 100.0), vec3(8.0, 25.0, 200.5));
     d_room = max(d_room, -d_door);
 
-    // p = p / scale;
-    // folding(p);
-    // float d_shape = sdfShuriken(p) * scale;
-    float d_shape = sdSphere(p, 5.0); // DEBUG
+    p = p / scale;
+    folding(p);
+    float d_shape = sdfShuriken(p) * scale;
+    //float d_shape = sdSphere(p, 5.0); // DEBUG
     return min(d_shape, d_room);
 }
 
@@ -278,7 +268,7 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
 // Returns the next hit point that the exit ray lands on
 vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
 {
-    float eta = 0.99; // glass IOR
+    float eta = 0.77; // glass IOR
 
     const int MAX_NUM_REFRACTIONS = 12;
     int ref_count = 0;
