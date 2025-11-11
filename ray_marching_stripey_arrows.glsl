@@ -203,10 +203,10 @@ float scene(vec3 p) {
     float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z - 100.0), vec3(8.0, 25.0, 200.5));
     d_room = max(d_room, -d_door);
 
-    p = p / scale;
-    folding(p);
-    float d_shape = sdfShuriken(p) * scale;
-    // float d_shape = sdSphere(p, 1.0); // DEBUG
+    // p = p / scale;
+    // folding(p);
+    // float d_shape = sdfShuriken(p) * scale;
+    float d_shape = sdSphere(p, 5.0); // DEBUG
     return min(d_shape, d_room);
 }
 
