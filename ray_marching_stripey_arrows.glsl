@@ -278,7 +278,7 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
 // Returns the next hit point that the exit ray lands on
 vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
 {
-    float eta = 0.7; // glass IOR
+    float eta = 0.99; // glass IOR
 
     const int MAX_NUM_REFRACTIONS = 12;
     int ref_count = 0;
@@ -320,28 +320,33 @@ vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
     }
     return p;
 }
-
+float fresnelSchlick(float cosTheta, float F0)
+{
+    return F0 + (1.0 - F0) * pow(1.0 - cosTheta, 5.0);
+}
 void addReflections(inout vec3 color, in vec3 p, in vec3 rd, in vec3 normal)
 {
   // set reflectivity amount according to angle of incidence
   // lower angles = more reflection = closer dot is to 0
-  float ref_amt = 0.2;//pow(abs(dot(normalize(rd), normal)), 3.0);
+
   const int MAX_NUM_REFLS = 3;
   for (int i = 0; i < MAX_NUM_REFLS; i++)
   {
       // REFLECT
+    float cosTheta = max(dot(normal, normalize(-rd)), 0.0);
+    float F0 = 0.04; // for glass-air interface
+    float reflectance = fresnelSchlick(cosTheta, F0);
     vec3 reflected_rd = reflect(rd, normal);
     float d_refl = raymarch(p + normal * SURFACE_DIST, reflected_rd, false);
     vec3 p_refl = p + reflected_rd * d_refl;
     if (is_room(p_refl))
     {
-      color = mix(color, color_for_rm_pos(p_refl, reflected_rd), ref_amt);
+      color = mix(color, color_for_rm_pos(p_refl, reflected_rd), reflectance);
       break;
     }
     p = p_refl;
     normal = getNormal(p, 0.01);
     rd = reflected_rd;
-    ref_amt *= 0.9;
   }
 }
 
