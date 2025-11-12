@@ -22,7 +22,7 @@ const vec2 cone_angle = vec2(cos(PI * 0.125), sin(PI * 0.125));
 const vec3 room_dims = vec3(55.0, 30.0, 70.0);
 const vec3 GOLD = vec3(0.94, 0.95, 1.0);
 const vec3 DEBUG_COLOR = vec3(1.0, 0.0, 1.0);
-const vec3 lightPosition = vec3(0.0, 5.0, -259.0);
+const vec3 lightPosition = vec3(0.0, 0.0, -259.0);
 const vec3 wall_light_pos = vec3(51.0, 0.5, 0.0);
 const vec3 wall_light_color = vec3(1.3, 3.8, 3.3);
 
@@ -177,7 +177,8 @@ bool outside_room(vec3 p)
 float sdfLight(vec3 p)
 {
     p.x = abs(p.x);
-    p.z = fract(p.z * 0.05) * 20.0 - 10.0;
+    float spacing = 21.0;
+    p.z = fract(p.z / spacing) * spacing - spacing * 0.5;
     return max(sdBox(p - wall_light_pos, vec3(0.1, 4.0, 4.0)), -sdBox(p - wall_light_pos, vec3(0.2, 3.5, 3.5))) - 0.03;
 }
 
@@ -375,7 +376,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   float view_rot_x = 0.25 * (0.7 + sin(iTime * 0.2));
   ro = rot(ro, vec3(1.0, 0.0, 0.0), view_rot_x);
   rd = rot(rd, vec3(1.0, 0.0, 0.0), view_rot_x);
-  float view_rot_y = 3.75 * sin(iTime * 0.07256);
+  float view_rot_y = 1.7 * sin(iTime * 0.07256);
   ro = rot(ro, vec3(0.0, 1.0, 0.0), view_rot_y);
   rd = rot(rd, vec3(0.0, 1.0, 0.0), view_rot_y);
 
