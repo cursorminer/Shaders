@@ -55,7 +55,7 @@ const vec3 n1 = normalize(vec3(1.0, -1.0, 0.0));
 const vec3 n2 = normalize(vec3(-1.0, 0.0, 1.0));
 // the other 3 are just x,y,z 
 
-const float scale = 9.0;
+const float scale = 6.0;
 
 void reflectPlane(inout vec3 p, vec3 n) {
     float d = dot(p, n);
