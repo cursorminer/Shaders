@@ -19,10 +19,12 @@ const vec2 cone_angle = vec2(cos(PI * 0.125), sin(PI * 0.125));
 #define SURFACE_DIST 0.01
 #define INVRT3 0.5773502691896258
 #define rot(P,A,a) ( mix( A*dot(P,A), P, cos(a) ) + sin(a)*cross(P,A))
-const vec3 room_dims = vec3(40.0, 30.0, 70.0);
+const vec3 room_dims = vec3(55.0, 30.0, 70.0);
 const vec3 GOLD = vec3(0.94, 0.95, 1.0);
 const vec3 DEBUG_COLOR = vec3(1.0, 0.0, 1.0);
 const vec3 lightPosition = vec3(0.0, 5.0, -259.0);
+const vec3 wall_light_pos = vec3(51.0, 0.5, 0.0);
+const vec3 wall_light_color = vec3(1.3, 3.8, 3.3);
 
 // The corners of a cube
 const vec3 cube1 = vec3(1.0, 1.0, 1.0); //a
@@ -172,6 +174,13 @@ bool outside_room(vec3 p)
     return d_room > 0.1;
 }
 
+float sdfLight(vec3 p)
+{
+    p.x = abs(p.x);
+    p.z = fract(p.z * 0.05) * 20.0 - 10.0;
+    return max(sdBox(p - wall_light_pos, vec3(0.1, 4.0, 4.0)), -sdBox(p - wall_light_pos, vec3(0.2, 3.5, 3.5))) - 0.03;
+}
+
 vec3 tint(vec3 p)
 {
    if(outside_room(p))
@@ -192,18 +201,20 @@ float scene(vec3 p) {
     // door in the x wall
     float d_door = sdBox(p - vec3(0.0, -room_dims.y + 25.0, -room_dims.z - 100.0), vec3(8.0, 25.0, 200.5));
     d_room = max(d_room, -d_door);
+    float d_light = sdfLight(p);
 
     p = p / scale;
     folding(p);
     float d_shape = sdfShuriken(p) * scale;
     //float d_shape = sdSphere(p, 5.0); // DEBUG
+    d_shape = min(d_shape, d_light);
     return min(d_shape, d_room);
 }
 
 float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
   float resultingShadowColor = 1.0;
   float t = mint;
-  for (int i = 0; i < 50 && t < maxt; i++) {
+  for (int i = 0; i < 80 && t < maxt; i++) {
     float h = scene(ro + rd * t) + 0.05;
     if (h < SURFACE_DIST)
       return 0.0;
@@ -244,6 +255,14 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
     if (!is_room(p)) {
       return DEBUG_COLOR;
     }
+    float d_light = sdfLight(p);
+    if(d_light < 3.0)
+    {
+      // TODO create a white hot center
+      // get the center of the light by marching towards the middle of the light???
+
+      return  wall_light_color;
+    }
 
     vec3 object_color = tint(p);
     
@@ -260,13 +279,18 @@ vec3 color_for_rm_pos(vec3 p, vec3 ro)
     float shadows = softShadows(p, lightDirection, 0.1, 300.0,40.0);
     vec3 diffuseComponent = object_color * diffuseMix * (0.14 + 0.9 * shadows);
     vec3 specularComponent = vec3(1.1, 0.99, 0.99) * blinnSpecular * shadows;
+
+    // illumination of walls by the wall light
+    diffuseComponent += object_color * wall_light_color / pow(d_light, 1.6);
+    // glow around wall light
+    diffuseComponent += 2.0 * wall_light_color / pow(d_light, 2.0);
     
     return diffuseComponent * 0.6 + specularComponent * 0.8;
 }
 
 // A single iteration of refraction through the glass
 // Returns the next hit point that the exit ray lands on
-vec3 do_refraction(in vec3 p, in vec3 rd, in vec3 normal)
+vec3 doRefraction(in vec3 p, in vec3 rd, in vec3 normal)
 {
     float eta = 0.77; // glass IOR
 
@@ -345,8 +369,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   uv -= 0.5;
   uv.x *= iResolution.x / iResolution.y;
 
-  vec3 ro = vec3(0.0, 0.0, 36.0);
+  vec3 ro = vec3(0.0, 0.0, 50.0);
   vec3 rd = normalize(vec3(uv,-1.0));
+
   float view_rot_x = 0.25 * (0.7 + sin(iTime * 0.2));
   ro = rot(ro, vec3(1.0, 0.0, 0.0), view_rot_x);
   rd = rot(rd, vec3(1.0, 0.0, 0.0), view_rot_x);
@@ -360,17 +385,22 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec3 color = color_for_rm_pos(p, rd);
 
   float d_room = -sdBox(p, room_dims) + 0.1;
+  float d_light = sdfLight(p);
+  if (d_light < 0.1)
+  {
+    color = wall_light_color;
+  }
+  else
+  {
+    if (d < MAX_DIST && d_room > 0.1) {
+      vec3 normal = getNormal(p, 0.005);
+      vec3 viewDirection = normalize(ro - p);
 
-  if (d < MAX_DIST && d_room > 0.1) {
-    vec3 normal = getNormal(p, 0.005);
-    vec3 viewDirection = normalize(ro - p);
+      vec3 p_exit_refr = doRefraction(p, rd, normal);
+      color = color_for_rm_pos(p_exit_refr, ro);
 
-    // REFRACTION
-    vec3 p_exit_refr = do_refraction(p, rd, normal);
-    // get color. TODO this could be again on the glass object itself
-    color = color_for_rm_pos(p_exit_refr, ro);
-
-    addReflections(color, p, rd, normal);
+      addReflections(color, p, rd, normal);
+    }
   }
   color = sqrt(color)*1.1;
   fragColor = vec4(color, 1.0);
