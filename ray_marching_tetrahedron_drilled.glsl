@@ -151,14 +151,22 @@ void folding(inout vec3 p)
     tetrahedral_fold(p);
 }
 
-float sdDrilledTet(vec3 p, vec3 c, vec3 e, vec3 fc, float shrink)
+float sdBoundingTet(vec3 p, vec3 c, vec3 e, vec3 fc)
+{
+  // get the distance to the plane defined by c, e,fc
+  return 0.01; //TODO
+}
+
+float sdDrilledTet(vec3 p, vec3 c, vec3 e, vec3 fc)
 {
   float d = MAX_DIST;
-  float tri = udTriangle(p, c, e, fc) - ball_size * 0.2 * shrink;
+  // TODO we actually only need one side and one corner of the triangle to have a proper
+  // SDF, the inner edges will be fine when reflected
+  float tri = udTriangle(p, c, e, fc) - ball_size * 0.4;
 
   // drill some holes
   vec3 n_cyl_1 = normalize(f2);
-  float d_cyl_1 = sdCapsule(p, vec3(0), fc, 0.82 * shrink);
+  float d_cyl_1 = sdCapsule(p, vec3(0), fc, 0.82);
   return min(max(tri, -d_cyl_1), d);
 }
 
@@ -175,18 +183,56 @@ float scene(vec3 p) {
     vec3 e = e12;
     vec3 f = f2;
     float size = 1.0;
-    float shrink = 0.75;
+    const float shrink = 0.6;
+    const float shrink_bound = 1.0 - (1.0 - shrink) * 0.5;
+    int MAX_ITER = 8;
+    vec3 p_iter = p;
 
-    for (int i = 0; i < 6; i++) {
-      d = min(d, sdDrilledTet(p, c, e, f, size));
-      vec3 ctemp = c;
-      c = f * shrink / 0.333333; // corner at face center
-      e = e * shrink; // new edge is old edge scaled down by size of smaller tetrahedron
-      f = ctemp * shrink * 0.33333; // new face center is old corner scaled down by size of smaller tetrahedron and fact that the face is 1/2 the distance to origin
-      size *= shrink;
+    float d_drill = MAX_DIST;
+    float d_bound = MAX_DIST;
+    for (int i = 0; i < MAX_ITER; i++) {
+      d_drill = min(d_drill, sdDrilledTet(p_iter, c, e, f) / size);
+      // vec3 c_b = c * shrink_bound;
+      // vec3 e_b = e * shrink_bound;
+      // vec3 f_b = f * shrink_bound;
+      // d_bound = sdBoundingTet(p_iter,c_b,e_b,f_b);
+      // if we have hit the current iteraction, or if we are not 
+      // far toward the origin enough to need the work out further iterations, bail out
+      if (d_drill < SURFACE_DIST) // || d_bound > SURFACE_DISTANCE
+      {
+        break;
+      }
+
+      size /= shrink;
+      p_iter /= shrink;
+    }
+    // now do the rotated ones
+    
+    size = 1.0;
+    vec3 ctemp = c;
+    c = f / 0.333333; // corner at face center
+    e = e; // new edge is old edge scaled down by size of smaller tetrahedron
+    f = ctemp * 0.33333; // new face center is old corner scaled down by size of smaller tetrahedron and fact that the face is 1/2 the distance to origin
+    p_iter = p;
+    float d_drill2 = MAX_DIST;
+    for (int i = 0; i < MAX_ITER; i++) {
+      d_drill2 = min(d_drill2, sdDrilledTet(p_iter, c, e, f) / size);
+      // vec3 c_b = c * shrink_bound;
+      // vec3 e_b = e * shrink_bound;
+      // vec3 f_b = f * shrink_bound;
+      // d_bound = sdBoundingTet(p_iter,c_b,e_b,f_b);
+      // if we have hit the current iteraction, or if we are not 
+      // far toward the origin enough to need the work out further iterations, bail out
+      if (d_drill2 < SURFACE_DIST) // || d_bound > SURFACE_DISTANCE
+      {
+        break;
+      }
+
+      size /= shrink;
+      p_iter /= shrink;
     }
 
-    return min(d_plane, d) / scale;
+    return min(d_plane, min(d_drill, d_drill2)) / scale;
 }
 
 float raymarch(vec3 ro, vec3 rd) {
