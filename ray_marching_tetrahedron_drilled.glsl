@@ -1,7 +1,8 @@
 #define PI 3.14159265
 #define TAU 6.28318530718
 
-#define morph_speed 0.5
+#define morph_speed_shape 0.125
+#define morph_speed_shrink 0.5
 
 #define fold_on true
 
@@ -175,75 +176,100 @@ float sdDrilledTet(vec3 p, vec3 c, vec3 e, vec3 fc)
 
   // drill some holes
   vec3 n_cyl_1 = normalize(f2);
-  float d_cyl_1 = sdCapsule(p, vec3(0), fc, 0.82);
+  float radius = min(length(e-fc), length(c-fc) * 0.85);
+  float d_cyl_1 = sdCapsule(p, vec3(0), fc, radius);
   return min(max(tri, -d_cyl_1), d);
 }
 
-float scene(vec3 p) {
+float softsquare(in float phase, in float smoothness, in float pw)
+{
+    float s1 = smoothstep(0.0, smoothness, phase);
+    float s2 = smoothstep(pw, pw + smoothness, phase);
+    return s1 - s2;
+}
+
+
+struct Obj
+{
+    float d;
+    int matID;
+};
+
+Obj doIter(vec3 p, vec3 c, vec3 e, vec3 f, float shrink)
+{
+  float size = 1.0;
+  int MAX_ITER = 12;
+  vec3 p_iter = p;
+
+  float d = MAX_DIST;
+  float d_bound = length(c);
+
+  int mat = -2;
+
+  for (int i = 0; i < MAX_ITER; i++) {
+    d = min(d, sdDrilledTet(p_iter, c, e, f) * size);
+
+    if (d < SURFACE_DIST)
+    {
+      mat = 0;
+      break;
+    }
+    if (length(p_iter) > d_bound)
+    {
+      mat = 1;
+      break;
+    }
+    if (i == MAX_ITER - 1)
+    {
+      mat = 3;
+      break;
+    }
+
+    size *= shrink;
+    d_bound /= shrink;
+    p_iter /= shrink;
+  }
+  return Obj(d, mat);
+}
+
+Obj scene(vec3 p) {
     float d = MAX_DIST;
-    float scale = 1.0;
+    float scale = 1.5;
     p *= scale;
 
     float d_plane = p.y - plane_height;
 
     folding(p);
 
-    d = sdBoundingTet(p, f2) / scale;
+    d = sdBoundingTet(p, f2) / (scale*scale);
     //return min(d_plane, d);
-    
+    float phase = iTime * morph_speed_shape;
+    float param_m = softsquare(fract(phase), 0.25, 0.25) + softsquare(fract(phase+0.35), 0.25, 0.75);
     vec3 c = p1;
-    vec3 e = e12;
+    vec3 e = e12* param_m;
     vec3 f = f2;
-    float size = 1.0;
-    float shrink = 0.8 + sin(iTime * morph_speed) * 0.18;
-    int MAX_ITER = 10;
-    vec3 p_iter = p;
+    float shrink = 0.8 + sin(iTime * morph_speed_shrink) * 0.19;
+    
+    Obj o1 = doIter(p, c, e, f, shrink);
 
-    float d_drill = MAX_DIST;
-    vec3 bound_f = f / shrink;
-    float d_bound = sdBoundingTet(p_iter,bound_f);
-
-    for (int i = 0; i < MAX_ITER; i++) {
-      d_drill = min(d_drill, sdDrilledTet(p_iter, c, e, f) * size);
-      // if we have hit the current iteraction, or if we are not 
-      // far toward the origin enough to need the work out further iterations, bail out
-      if (d_drill < SURFACE_DIST || d_bound > SURFACE_DIST)
-      {
-        break;
-      }
-
-      size *= shrink;
-      p_iter /= shrink;
-    }
     // now do the rotated ones
-    size = 1.0;
     vec3 ctemp = c;
     c = f / 0.333333; // corner at face center
     e = e; // new edge is old edge scaled down by size of smaller tetrahedron
     f = ctemp * 0.33333; // new face center is old corner scaled down by size of smaller tetrahedron and fact that the face is 1/2 the distance to origin
-    p_iter = p;
-    float d_drill2 = MAX_DIST;
-    d_bound = sdBoundingTet(p_iter,f/shrink * size);
-    for (int i = 0; i < MAX_ITER; i++) {
-      d_drill2 = min(d_drill2, sdDrilledTet(p_iter, c, e, f) * size);
-      if (d_drill < SURFACE_DIST || d_bound > SURFACE_DIST)
-      {
-        break;
-      }
 
-      size *= shrink;
-      p_iter /= shrink;
-    }
-
-    return min(d_plane, min(d_drill, d_drill2)) / scale;
+    Obj o2 = doIter(p, c, e, f, shrink);
+    return Obj(min(d_plane, min(o1.d, o2.d)) / scale, o1.d < o2.d ? o1.matID : o2.matID);
 }
 
-float raymarch(vec3 ro, vec3 rd) {
+Obj raymarch(vec3 ro, vec3 rd) {
   float dO = 0.0;
-
+  int mat = -2;
   for (int i = 0; i < MAX_STEPS; i++) {
     vec3 p = ro + rd * dO;
-    float dS = scene(p);
+    Obj o = scene(p);
+    float dS = o.d;
+    mat = o.matID;
 
     dO += dS;
 
@@ -251,14 +277,14 @@ float raymarch(vec3 ro, vec3 rd) {
       break;
     }
   }
-  return dO;
+  return Obj(dO, mat);
 }
 
 vec3 getNormal(vec3 p) {
   vec2 e = vec2(.0001, 0);
 
   vec3 n =
-      scene(p) - vec3(scene(p - e.xyy), scene(p - e.yxy), scene(p - e.yyx));
+      scene(p).d - vec3(scene(p - e.xyy).d, scene(p - e.yxy).d, scene(p - e.yyx).d);
 
   return normalize(n);
 }
@@ -267,7 +293,7 @@ float softShadows(vec3 ro, vec3 rd, float mint, float maxt, float k) {
   float resultingShadowColor = 1.0;
   float t = mint;
   for (int i = 0; i < 150 && t < maxt; i++) {
-    float h = scene(ro + rd * t);
+    float h = scene(ro + rd * t).d;
     if (h < 0.001)
       return 0.0;
     resultingShadowColor = min(resultingShadowColor, k * h / t);
@@ -343,6 +369,21 @@ vec3 R(vec2 uv, vec3 p, vec3 l, float z) {
     return d;
 }
 
+vec3 colForObj(in int id)
+{
+  if (id == 0)
+    return vec3(1.0, 0.0,0.0);
+  if (id == 1)
+    return vec3(1.0, 1.0, 0.0);
+  if (id == -1)
+    return vec3(0.0);
+  if (id == -2)
+    return vec3(0.0, 1.0, 1.0);
+  if (id == -3)
+    return vec3(1.0, 0.0, 1.0);
+  return vec3(0.0, 1.0, 1.0);
+}
+
 void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
   vec2 m = iMouse.xy/iResolution.xy;
@@ -357,7 +398,9 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
   vec2 uv = fragCoord/iResolution.y-0.5;
   vec3 rd = R(uv, ro, vec3(0,0,0), 1.);
 
-  float d = raymarch(ro, rd);
+  Obj o = raymarch(ro, rd);
+  float d = o.d;
+  int mat = o.matID;
   vec3 p = ro + rd * d;
 
   vec3 color = vec3(0.01);
@@ -375,13 +418,12 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     vec3 halfVector = normalize(lightDirection + viewDirection);
     float blinnSpecular = pow(max(dot(normal, halfVector), 0.0), 128.0);
 
-    float interp = smoothstep(plane_height, plane_height + 0.35, p.y);
-    vec3 marble_coord = p; //mix(p, fold_space(p), interp);
-    vec3 marbleColor = marbleTexture(marble_coord * 0.2) ;
+    vec3 marbleColor = marbleTexture(p * 0.2) ;
     float shadows = softShadows(p, lightDirection, 0.01, 60.0, 20.0);
 
     // Combine diffuse and specular
-    vec3 diffuseComponent = marbleColor * diffuseMix * (0.3 + 0.6 * shadows);
+    vec3 matcol = p.y < plane_height + 4.2 ? vec3(0.6) : colForObj(mat);
+    vec3 diffuseComponent = matcol * marbleColor * diffuseMix * (0.3 + 0.6 * shadows);
     vec3 specularComponent = vec3(1.0, 0.95, 0.9) * blinnSpecular * shadows;
     
     color = diffuseComponent + specularComponent * 0.8; // Control specular intensity
