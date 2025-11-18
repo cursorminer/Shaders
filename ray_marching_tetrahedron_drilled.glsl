@@ -169,7 +169,6 @@ float sdBoundingTet(vec3 p, vec3 f)
 
 float sdDrilledTet(vec3 p, vec3 c, vec3 e, vec3 fc)
 {
-  float d = MAX_DIST;
   // TODO we actually only need one side and one corner of the triangle to have a proper
   // SDF, the inner edges will be fine when reflected
   float tri = udTriangle(p, c, e, fc) - 0.02;
@@ -178,7 +177,7 @@ float sdDrilledTet(vec3 p, vec3 c, vec3 e, vec3 fc)
   vec3 n_cyl_1 = normalize(f2);
   float radius = min(length(e-fc), length(c-fc) * 0.85);
   float d_cyl_1 = sdCapsule(p, vec3(0), fc, radius);
-  return min(max(tri, -d_cyl_1), d);
+  return max(tri, -d_cyl_1);
 }
 
 float softsquare(in float phase, in float smoothness, in float pw)
@@ -202,7 +201,7 @@ Obj doIter(vec3 p, vec3 c, vec3 e, vec3 f, float shrink)
   vec3 p_iter = p;
 
   float d = MAX_DIST;
-  float d_bound = length(c);
+  float d_bound = length(c) * 0.9;
 
   int mat = -2;
 
@@ -211,7 +210,7 @@ Obj doIter(vec3 p, vec3 c, vec3 e, vec3 f, float shrink)
 
     if (d < SURFACE_DIST)
     {
-      mat = 0;
+      mat = i % 2 == 0 ? 0 : 2;
       break;
     }
     if (length(p_iter) > d_bound)
@@ -234,7 +233,7 @@ Obj doIter(vec3 p, vec3 c, vec3 e, vec3 f, float shrink)
 
 Obj scene(vec3 p) {
     float d = MAX_DIST;
-    float scale = 1.5;
+    float scale = 1.0;
     p *= scale;
 
     float d_plane = p.y - plane_height;
