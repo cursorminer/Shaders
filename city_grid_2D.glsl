@@ -9,9 +9,10 @@
 
 const float STREET_WIDTH = 0.05;
 const float BLOCK_PROP = 0.9;
-const float LIGHTS_PER_BLOCK = 3.0;
+const float LIGHTS_PER_BLOCK = 3.;
 
 const float CREN_GRID_SIZE = 1.0 / 8.0;
+const float CREN_PROP = 0.3;
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
@@ -30,8 +31,10 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
 
     
     // blocks in black, streets in white
-    vec2 uvcren = uv / BLOCK_PROP;
-    uvcren = (fract(uv * (1.0 / (2.0 * CREN_GRID_SIZE))) - 0.5) * 2.0;
+    vec2 uvbuild = uv / BLOCK_PROP;
+
+
+    vec2 uvcren = (fract(uvbuild * (1.0 / (2.0 * CREN_GRID_SIZE))) - 0.5) * 2.0;
     vec3 col = vec3(uvcren.x, uvcren.y, 0.0);
 
     bool isStreet = abs(uv.x) > BLOCK_PROP || abs(uv.y) > BLOCK_PROP;
@@ -43,12 +46,21 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
         
         col = length(uvLightGrid - vec2(0.6, 0.6)) > 0.1 ? vec3(0.5) : vec3(1.0, 1.0, 0.0);   
     }
+    else
+    {
+        // TODO draw a crenelated block according to integer rectangle coords
+        // x1,y1, x2,y2
+        // work out this using the 
+        // a position in terms of the cren grid and size according to 
+        // int number of crenelations on the particular grid
 
-    // red dot at 0,0
-    if (length(uv - vec2(0.0)) < 0.02) {
-        col = vec3(1.0, 0.0, 0.0);
+        if (abs(uvcren.x) < CREN_PROP && abs(uvcren.y) < CREN_PROP) {
+            col = vec3(0.0, 1.0, 0.0);
+        }    
+
+        const float BLOCK_PROP = 1.0 - CREN_GRID_SIZE;
+        col = abs(uvbuild.x) < BLOCK_PROP && abs(uvbuild.y) < BLOCK_PROP ? vec3(1.0) : col;
     }
-    
     // Output to screen
     fragColor = vec4(col, 1.0);
 }
