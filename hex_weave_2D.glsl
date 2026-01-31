@@ -30,6 +30,13 @@ vec2 hexify(vec2 p)
     return vec2(cos(a_mod), sin(a_mod)) * r;
 }
 
+float sdThickenedLine(vec2 uv, vec4 l, vec2 r)
+{
+    float d = sdLine(uv, l.xy-r, l.zw-r);
+    d = min(d, sdLine(uv, l.xy+r, l.zw+r));
+    return d;
+}
+
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
 {
     // Normalized pixel coordinates (from 0 to 1)
@@ -55,14 +62,15 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     gv = hexify(gv);
     gv *= s*16.0;
 
-    float d = sdLine(gv, vec2(s*3.0, 0.0), vec2(s*4.5, h*3.0));
-    d = min(d, sdLine(gv, vec2(s*5.0, 0.0), vec2(s*6.5, h*3.0)));
+    vec4 lineLower = vec4(s*4.0, h*0.0, s*8.0, h*8.0);
+    vec4 lineUpper = vec4(s*1.5, h*4.0, s*8.0, h*4.0);
 
-    d = min(d, sdLine(gv, vec2(s*1.5, h*3.0), vec2(s*8.0, h*3.0)));
-    d = min(d, sdLine(gv, vec2(s*2.5, h*5.0), vec2(s*8.0, h*5.0)));
-    
-    d = min(d, sdLine(gv, vec2(s*5.5, h*5.0), vec2(s*7.0, h*8.0)));
-    d = min(d, sdLine(gv, vec2(s*7.5, h*5.0), vec2(s*8.0, h*6.0)));
+    float thick = 0.5;
+    float d = sdThickenedLine(gv, lineUpper, vec2(0.0, h*thick));
+    if (sdLine(gv, lineUpper.xy, lineUpper.zw) > h*thick)
+    {
+        d = min(d, sdThickenedLine(gv, lineLower, vec2(s*thick, 0.0)));
+    }
 
     // Time varying pixel color
     vec3 col = vec3(smoothstep(0.0, 0.002, d));
