@@ -4,11 +4,11 @@
 #define PI_3 1.0471975511965976
 
 // side and height of the isometric grid
-const float s = 0.025;
+const float s = 0.035;
 const float h = s*RT3_2;
 
-const float barThick = 1.1;
-const float lineThick = 0.002;
+const float barThick = 1.0;
+const float lineThick = 0.0;
 const float fade = 0.001;
 
 vec3 colors[] = vec3[](
@@ -61,11 +61,15 @@ int shadeSideLower(vec2 uv, vec4 l, float th)
     return (d > 0.0 && d < th) ? 1 : (d < 0.0 && -d < th) ? 0 : -1;
 }
 
-// this oddball represents how the shading 
-// changes as you move around the hexagon
-int shadeIt(int face, int segment)
+vec3 normal(int fi)
 {
-    return (segment + face*3%5) / 2 % 3;
+    return vec3(fi == 0, fi == 1, fi == 2);
+}
+
+float lighting(vec3 n, vec3 l)
+{
+    float diff = max(dot(n, l), 0.0);
+    return pow(diff, 4.0);
 }
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
@@ -82,7 +86,6 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
     vec2 gv = length(uva) < length(uvb) ? uva : uvb;
     Hex hex = hexify(gv);
     gv = hex.coord;
-    int o = hex.segment;
     gv *= s*16.0;
 
     vec4 barLower = vec4(s*4.0, h*0.0, s*8.0, h*8.0);
@@ -97,8 +100,17 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
         int i = shadeSideLower(gv, barLower, s*barThick);
         fi = i == -1 ? -1 : 2 + i;
     }
-    
-    vec3 col = fi == -1 ? vec3(0.0) : vec3(smoothstep(lineThick,lineThick+fade, d)) - colors[shadeIt(fi, o)];
+
+    int o = hex.segment;
+    vec3 n = normal((o + fi*3%5) / 2 % 3);
+    vec3 l = normalize(vec3(0.3, 0.4, 0.5+0.2*sin(iTime*0.5)));
+    vec3 light1 = vec3(0.7, 0.6, 0.5) * lighting(n, l);
+    vec3 l2 = normalize(vec3(1.0, 0.6+(0.5*sin(iTime*0.33)*length(uv)), 0.3));
+    vec3 light2 = vec3(0.3, 0.7, 0.9) * lighting(n, l2)  / (0.2*length(uv) + 0.3);
+    vec3 l3 = normalize(vec3(0.3, 0.7, sin(-iTime*0.4 + length(uv)*3.0)));
+    vec3 light3 = vec3(1.8, 1.9, 1.7) * pow(lighting(n, l3), 6.0) / (0.7*length(uv) + 0.1);
+
+    vec3 col = fi == -1 ? vec3(0.01) : vec3(smoothstep(lineThick,lineThick+fade, d)) * (light1 + light2 + light3);
 
     fragColor = vec4(col,1.0);
 }
